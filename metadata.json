@@ -1,0 +1,6 @@
+{
+  "name": "VozAgenda",
+  "description": "Marcador telefónico por voz conectado a tu agenda de Google Contacts: pulsa el icono, nombra a la persona y realiza la llamada.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
