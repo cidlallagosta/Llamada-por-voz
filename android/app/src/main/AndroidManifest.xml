@@ -4,13 +4,34 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- Required on Android 11-13 (SC9863A) to detect XYAuto / Topway / FYT Bluetooth MCU apps -->
+    <!-- Required on Android 11-13 (SC9863A) to discover calling apps & XYAuto / Topway / FYT Bluetooth MCU apps -->
     <queries>
+        <!-- Popular phone & Bluetooth calling apps -->
+        <package android:name="com.google.android.dialer" />
+        <package android:name="com.truecaller" />
+        <package android:name="com.callapp.contacts" />
+        <package android:name="com.android.dialer" />
+        <package android:name="com.android.contacts" />
+        <package android:name="com.samsung.android.dialer" />
+        <package android:name="com.samsung.android.incallui" />
+        <package android:name="com.whatsapp" />
+        <!-- SC9863A / XYAuto / Topway / FYT head-unit Bluetooth MCU apps -->
         <package android:name="com.xyauto.bt" />
         <package android:name="com.syu.bt" />
         <package android:name="com.tw.bt" />
         <package android:name="com.qf.bt" />
+        <package android:name="com.nwd.bt" />
+        <package android:name="com.ts.bt" />
+        <package android:name="com.microntek.bt" />
+        <package android:name="com.goodocom.gocsdk" />
+        <package android:name="com.bt.phone" />
+        <package android:name="com.fyt.bt" />
+        <package android:name="com.dofun.bt" />
+        <package android:name="com.zlink.bt" />
+        <package android:name="com.android.bluetooth" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -19,6 +40,14 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.CALL" />
             <data android:scheme="tel" />
         </intent>
     </queries>

@@ -1,6 +1,14 @@
 export type ContactSource = 'google' | 'vcf' | 'device' | 'manual';
 
-export type CallAppTarget = 'phone' | 'whatsapp' | 'sms';
+export type CallAppTarget =
+  | 'phone'
+  | 'chooser'
+  | 'google_dialer'
+  | 'truecaller'
+  | 'callapp'
+  | 'car_bt'
+  | 'whatsapp'
+  | 'sms';
 
 export interface PhoneEntry {
   value: string;

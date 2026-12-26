@@ -16,43 +16,65 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/app_name"
             android:textColor="@color/slate_900"
-            android:textSize="22sp"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnPickCallApp"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="4dp"
+            android:backgroundTint="@color/card_bg"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="App BT"
+            android:textAllCaps="false"
+            android:textColor="@color/slate_900"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnTheme"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:backgroundTint="@color/card_bg"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
             android:text="Noche"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnOpenContacts"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="4dp"
             android:backgroundTint="@color/card_bg"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
             android:text="Agenda"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnSettings"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:backgroundTint="@color/card_bg"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
             android:text="Ajustes"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <TextView

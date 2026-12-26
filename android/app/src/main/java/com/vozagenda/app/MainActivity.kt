@@ -1,6 +1,8 @@
 package com.vozagenda.app
 
 import android.Manifest
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -60,11 +62,17 @@ data class PhoneContact(
     override fun toString(): String = "$name\n$number"
 }
 
+data class DialerAppOption(
+    val packageName: String,
+    val label: String
+)
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStatus: TextView
     private lateinit var tvTranscript: TextView
     private lateinit var btnVoice: Button
+    private lateinit var btnPickCallApp: Button
     private lateinit var btnOpenContacts: Button
     private lateinit var btnSettings: Button
     private lateinit var btnTheme: Button
@@ -103,7 +111,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     if (!isListening && pendingCallRunnable == null) {
-                        tvStatus.text = "${allContacts.size} contactos listos (BT Coche)"
+                        tvStatus.text = buildReadyStatusText()
                     }
                 }
             }
@@ -153,6 +161,7 @@ class MainActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
         tvTranscript = findViewById(R.id.tvTranscript)
         btnVoice = findViewById(R.id.btnVoice)
+        btnPickCallApp = findViewById(R.id.btnPickCallApp)
         btnOpenContacts = findViewById(R.id.btnOpenContacts)
         btnSettings = findViewById(R.id.btnSettings)
         btnTheme = findViewById(R.id.btnTheme)
@@ -162,9 +171,14 @@ class MainActivity : AppCompatActivity() {
         lvContacts = findViewById(R.id.lvContacts)
 
         updateThemeButtonLabel()
+        syncCallModeSelectionUi()
 
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, visibleContacts)
         lvContacts.adapter = adapter
+
+        btnPickCallApp.setOnClickListener {
+            showDialerPickerDialog()
+        }
 
         btnTheme.setOnClickListener {
             toggleDayNightMode()
@@ -346,10 +360,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensurePermissionsAndStart() {
-        val needed = listOf(
+        val requested = mutableListOf(
             Manifest.permission.READ_CONTACTS,
             Manifest.permission.RECORD_AUDIO
-        ).filter { !hasPermission(it) }
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            requested.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+        val needed = requested.filter { !hasPermission(it) }
 
         if (needed.isEmpty()) {
             loadContacts {
@@ -403,7 +421,7 @@ class MainActivity : AppCompatActivity() {
                 allContacts.clear()
                 allContacts.addAll(loaded)
                 filterList(etSearch.text?.toString().orEmpty())
-                tvStatus.text = "${allContacts.size} contactos listos (BT Coche)"
+                tvStatus.text = buildReadyStatusText()
                 onLoaded()
             }
         }
@@ -593,25 +611,267 @@ class MainActivity : AppCompatActivity() {
         abandonVoiceAudioFocus()
     }
 
+    private fun getPreferredDialerPkg(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_PREFERRED_DIALER_PKG, DIALER_AUTO) ?: DIALER_AUTO
+    }
+
+    private fun setPreferredDialerPkg(pkg: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PREFERRED_DIALER_PKG, pkg)
+            .apply()
+        syncCallModeSelectionUi()
+        tvStatus.text = buildReadyStatusText()
+    }
+
+    private fun getAppDisplayLabel(pkg: String): String {
+        return try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString().ifBlank { pkg }
+        } catch (_: Exception) {
+            when (pkg) {
+                "com.truecaller" -> "Truecaller"
+                "com.google.android.dialer" -> "Teléfono Google"
+                "com.callapp.contacts" -> "CallApp"
+                "com.xyauto.bt" -> "BT XYAuto"
+                "com.syu.bt" -> "BT FYT/SYU"
+                "com.tw.bt" -> "BT Topway"
+                "com.qf.bt" -> "BT QF"
+                else -> pkg
+            }
+        }
+    }
+
+    private fun syncCallModeSelectionUi() {
+        val pkg = getPreferredDialerPkg()
+        when (pkg) {
+            DIALER_CHOOSER -> {
+                btnPickCallApp.text = "Elegir"
+                rgCallMode.check(R.id.rbChooser)
+            }
+            DIALER_AUTO -> {
+                btnPickCallApp.text = "App BT"
+                if (rgCallMode.checkedRadioButtonId != R.id.rbWhatsApp) {
+                    rgCallMode.check(R.id.rbDirectCall)
+                }
+            }
+            else -> {
+                val shortLabel = getAppDisplayLabel(pkg).take(10)
+                btnPickCallApp.text = shortLabel
+                rgCallMode.check(R.id.rbDirectCall)
+            }
+        }
+    }
+
+    private fun isBluetoothHfpConnected(): Boolean? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
+        ) {
+            return null
+        }
+        return try {
+            val manager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val adapter = manager?.adapter ?: return null
+            if (!adapter.isEnabled) return false
+            val state = adapter.getProfileConnectionState(BluetoothProfile.HEADSET)
+            state == BluetoothProfile.STATE_CONNECTED
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun buildReadyStatusText(): String {
+        val targetLabel = when (val pkg = getPreferredDialerPkg()) {
+            DIALER_AUTO -> "BT Auto"
+            DIALER_CHOOSER -> "Elegir app"
+            else -> getAppDisplayLabel(pkg)
+        }
+        val btTag = when (isBluetoothHfpConnected()) {
+            true -> "BT conectado"
+            false -> "Sin BT"
+            null -> targetLabel
+        }
+        return "${allContacts.size} contactos · $targetLabel ($btTag)"
+    }
+
+    private fun queryTelHandlers(action: String, sampleNumber: String = "123456"): List<String> {
+        val intent = Intent(action, Uri.parse("tel:$sampleNumber"))
+        return try {
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.queryIntentActivities(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(0L)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.queryIntentActivities(intent, 0)
+            }
+            resolved.mapNotNull { it.activityInfo?.packageName }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean {
+        return try {
+            packageManager.getApplicationInfo(pkg, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun discoverDialerApps(): List<DialerAppOption> {
+        val pkgs = linkedSetOf<String>()
+        pkgs.addAll(queryTelHandlers(Intent.ACTION_DIAL))
+        pkgs.addAll(queryTelHandlers(Intent.ACTION_VIEW))
+        pkgs.addAll(queryTelHandlers(Intent.ACTION_CALL))
+        for (known in MCU_BT_PACKAGES + POPULAR_DIALER_PACKAGES) {
+            if (isPackageInstalled(known)) {
+                pkgs.add(known)
+            }
+        }
+        pkgs.remove(packageName)
+
+        val priority = MCU_BT_PACKAGES + POPULAR_DIALER_PACKAGES
+        return pkgs
+            .map { DialerAppOption(it, getAppDisplayLabel(it)) }
+            .sortedWith(
+                compareBy<DialerAppOption>(
+                    { opt ->
+                        val idx = priority.indexOf(opt.packageName)
+                        if (idx == -1) Int.MAX_VALUE else idx
+                    },
+                    { it.label.lowercase(Locale.ROOT) }
+                )
+            )
+    }
+
+    private fun showDialerPickerDialog() {
+        val discovered = discoverDialerApps()
+        val current = getPreferredDialerPkg()
+        val btStatus = when (isBluetoothHfpConnected()) {
+            true -> "Bluetooth manos libres (HFP): CONECTADO"
+            false -> "Bluetooth manos libres (HFP): Desconectado"
+            null -> "Bluetooth manos libres (HFP): Permiso o estado no disponible"
+        }
+
+        val labels = mutableListOf(
+            "Automático (BT Coche + Teléfono / Truecaller / CallApp)",
+            "Preguntar siempre (Elegir app)"
+        )
+        val values = mutableListOf(DIALER_AUTO, DIALER_CHOOSER)
+
+        for (app in discovered) {
+            labels.add("${app.label}\n${app.packageName}")
+            values.add(app.packageName)
+        }
+
+        val checkedIdx = values.indexOf(current).takeIf { it >= 0 } ?: 0
+
+        AlertDialog.Builder(this)
+            .setTitle("App de llamada / Bluetooth\n$btStatus")
+            .setSingleChoiceItems(labels.toTypedArray(), checkedIdx) { dialog, which ->
+                val selected = values[which]
+                setPreferredDialerPkg(selected)
+                appendInternalLog("App de llamada seleccionada: $selected (instaladas: ${discovered.joinToString { it.packageName }})")
+                Toast.makeText(
+                    this,
+                    "App seleccionada: ${if (selected == DIALER_AUTO) "Automático" else if (selected == DIALER_CHOOSER) "Preguntar siempre" else getAppDisplayLabel(selected)}",
+                    Toast.LENGTH_SHORT
+                ).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
+    }
+
+    private fun tryLaunchPackageCall(pkg: String, number: String): Boolean {
+        val telUri = Uri.parse("tel:$number")
+        val actions = listOf(Intent.ACTION_DIAL, Intent.ACTION_VIEW)
+
+        for (action in actions) {
+            val intent = Intent(action, telUri).apply {
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                if (intent.resolveActivity(packageManager) != null) {
+                    startActivity(intent)
+                    return true
+                }
+            } catch (e: Exception) {
+                appendInternalLog("Fallo al abrir $pkg ($action): ${e.message}")
+            }
+        }
+
+        // Vendor head-unit BT MCU apps often omit tel: intent filters; try launcher + common extras
+        try {
+            val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+            if (launchIntent != null) {
+                launchIntent.data = telUri
+                launchIntent.putExtra("phone", number)
+                launchIntent.putExtra("number", number)
+                launchIntent.putExtra("tel", number)
+                launchIntent.putExtra("call_number", number)
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launchIntent)
+                return true
+            }
+        } catch (e: Exception) {
+            appendInternalLog("Fallo lanzando paquete BT $pkg: ${e.message}")
+        }
+        return false
+    }
+
     /**
      * Dialing optimized for Unisoc SC9863A XYAuto / Topway / FYT car head units without SIM card.
+     * Supports explicit selection of Truecaller, Google Teléfono, CallApp, or native BT MCU apps.
      * Never invokes ACTION_CALL without checking SIM readiness to avoid "Red móvil no disponible".
      */
     private fun placeCallViaCarBluetoothMcu(contact: PhoneContact) {
         val number = sanitizePhone(contact.number)
         if (number.isEmpty()) return
 
-        when (rgCallMode.checkedRadioButtonId) {
-            R.id.rbWhatsApp -> {
-                val digitsOnly = number.replace(Regex("[^\\d]"), "")
+        // Always release speech/TTS audio focus before handing audio to Bluetooth HFP
+        abandonVoiceAudioFocus()
+
+        if (rgCallMode.checkedRadioButtonId == R.id.rbWhatsApp) {
+            val digitsOnly = number.replace(Regex("[^\\d]"), "")
+            try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digitsOnly")))
-                return
+                tvStatus.text = "Abriendo WhatsApp para ${contact.name}..."
+            } catch (e: Exception) {
+                appendInternalLog("Error abriendo WhatsApp: ${e.message}")
+                Toast.makeText(this, "WhatsApp no está instalado", Toast.LENGTH_SHORT).show()
             }
-            R.id.rbChooser -> {
-                val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
+            return
+        }
+
+        val preferredPkg = getPreferredDialerPkg()
+        if (rgCallMode.checkedRadioButtonId == R.id.rbChooser || preferredPkg == DIALER_CHOOSER) {
+            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
                 startActivity(Intent.createChooser(dialIntent, "Llamar a ${contact.name} con..."))
+                tvStatus.text = "Elige app para llamar a ${contact.name}"
+            } catch (e: Exception) {
+                appendInternalLog("Error abriendo selector de apps: ${e.message}")
+            }
+            return
+        }
+
+        // User picked a specific calling / Bluetooth app (Truecaller, Google Teléfono, CallApp, BT MCU...)
+        if (preferredPkg != DIALER_AUTO) {
+            if (tryLaunchPackageCall(preferredPkg, number)) {
+                tvStatus.text = "Marcando con ${getAppDisplayLabel(preferredPkg)}..."
                 return
             }
+            appendInternalLog("No se pudo abrir app preferida $preferredPkg; usando respaldo automático.")
         }
 
         val simState = try {
@@ -621,30 +881,12 @@ class MainActivity : AppCompatActivity() {
             TelephonyManager.SIM_STATE_UNKNOWN
         }
 
-        // Priority order for native XYAuto / Topway / FYT Bluetooth hands-free MCU dialers
-        val mcuBtPackages = listOf(
-            "com.xyauto.bt",
-            "com.syu.bt",
-            "com.tw.bt",
-            "com.qf.bt"
-        )
-
-        val actions = listOf(Intent.ACTION_DIAL, Intent.ACTION_VIEW)
-        for (pkg in mcuBtPackages) {
-            for (action in actions) {
-                val btIntent = Intent(action, Uri.parse("tel:$number")).apply {
-                    setPackage(pkg)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                if (btIntent.resolveActivity(packageManager) != null) {
-                    try {
-                        startActivity(btIntent)
-                        tvStatus.text = "Marcando vía BT ($pkg)..."
-                        return
-                    } catch (e: Exception) {
-                        appendInternalLog("Fallo al abrir $pkg ($action): ${e.message}")
-                    }
-                }
+        // Auto order: 1) Car head-unit BT MCU dialers, 2) Popular phone/BT apps (Google, Truecaller, CallApp...)
+        val candidates = MCU_BT_PACKAGES + POPULAR_DIALER_PACKAGES
+        for (pkg in candidates) {
+            if (isPackageInstalled(pkg) && tryLaunchPackageCall(pkg, number)) {
+                tvStatus.text = "Marcando vía ${getAppDisplayLabel(pkg)}..."
+                return
             }
         }
 
@@ -660,8 +902,9 @@ class MainActivity : AppCompatActivity() {
                 "Abriendo marcador Bluetooth..."
             }
         } catch (e: Exception) {
-            appendInternalLog("Error en ACTION_DIAL respaldo: ${e.message}")
-            Toast.makeText(this, "No se encontró una app de llamadas Bluetooth", Toast.LENGTH_SHORT).show()
+            val installed = discoverDialerApps().joinToString { it.packageName }
+            appendInternalLog("Error en ACTION_DIAL respaldo: ${e.message} | Instaladas: $installed")
+            Toast.makeText(this, "No se encontró una app de llamadas Bluetooth. Pulsa 'App BT' para elegir una.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1021,5 +1264,32 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_COLLECT_ERRORS = "collect_errors"
         private const val KEY_LAST_ERROR = "last_error_report"
         private const val KEY_NIGHT_MODE = "night_mode"
+        private const val KEY_PREFERRED_DIALER_PKG = "preferred_dialer_pkg"
+        private const val DIALER_AUTO = "auto"
+        private const val DIALER_CHOOSER = "chooser"
+
+        private val MCU_BT_PACKAGES = listOf(
+            "com.xyauto.bt",
+            "com.syu.bt",
+            "com.tw.bt",
+            "com.qf.bt",
+            "com.nwd.bt",
+            "com.ts.bt",
+            "com.microntek.bt",
+            "com.goodocom.gocsdk",
+            "com.fyt.bt",
+            "com.dofun.bt",
+            "com.zlink.bt",
+            "com.bt.phone"
+        )
+
+        private val POPULAR_DIALER_PACKAGES = listOf(
+            "com.google.android.dialer",
+            "com.truecaller",
+            "com.callapp.contacts",
+            "com.samsung.android.dialer",
+            "com.android.dialer",
+            "com.android.contacts"
+        )
     }
 }

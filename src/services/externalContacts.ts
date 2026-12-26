@@ -17,10 +17,33 @@ export function isContactPickerSupported(): boolean {
   return typeof nav.contacts?.select === 'function';
 }
 
+const VALID_CALL_TARGETS: readonly CallAppTarget[] = [
+  'phone',
+  'chooser',
+  'google_dialer',
+  'truecaller',
+  'callapp',
+  'car_bt',
+  'whatsapp',
+  'sms',
+];
+
+const CALL_APP_PACKAGES: Partial<Record<CallAppTarget, string>> = {
+  google_dialer: 'com.google.android.dialer',
+  truecaller: 'com.truecaller',
+  callapp: 'com.callapp.contacts',
+  car_bt: 'com.xyauto.bt',
+};
+
+function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent || '');
+}
+
 export function loadPreferredCallApp(): CallAppTarget {
   try {
-    const val = localStorage.getItem(CALL_APP_PREF_KEY);
-    if (val === 'phone' || val === 'whatsapp' || val === 'sms') {
+    const val = localStorage.getItem(CALL_APP_PREF_KEY) as CallAppTarget | null;
+    if (val && VALID_CALL_TARGETS.includes(val)) {
       return val;
     }
   } catch {
@@ -328,6 +351,8 @@ export function getContactSourceLabel(source?: ContactSource): string {
 
 export function getCallActionUrl(rawNumber: string, target: CallAppTarget): string {
   const canonical = sanitizeDialNumber(rawNumber);
+  if (!canonical) return 'tel:';
+
   if (target === 'whatsapp') {
     const digitsOnly = canonical.replace(/[^\d]/g, '');
     return `https://wa.me/${digitsOnly}`;
@@ -335,22 +360,50 @@ export function getCallActionUrl(rawNumber: string, target: CallAppTarget): stri
   if (target === 'sms') {
     return `sms:${canonical}`;
   }
+
+  const pkg = CALL_APP_PACKAGES[target];
+  if (pkg && isAndroidDevice()) {
+    const encodedTel = encodeURIComponent(canonical);
+    const fallback = encodeURIComponent(`tel:${canonical}`);
+    return `intent://${encodedTel}#Intent;scheme=tel;action=android.intent.action.DIAL;package=${pkg};S.browser_fallback_url=${fallback};end`;
+  }
+
   return `tel:${canonical}`;
 }
 
 export function getCallActionLabel(target: CallAppTarget): string {
   switch (target) {
+    case 'google_dialer':
+      return 'Teléfono Google';
+    case 'truecaller':
+      return 'Truecaller';
+    case 'callapp':
+      return 'CallApp';
+    case 'car_bt':
+      return 'BT Coche';
+    case 'chooser':
+      return 'Elegir app';
     case 'whatsapp':
       return 'WhatsApp';
     case 'sms':
       return 'SMS';
     default:
-      return 'Teléfono';
+      return 'Teléfono / BT';
   }
 }
 
 export function getCallVerb(target: CallAppTarget): string {
   switch (target) {
+    case 'google_dialer':
+      return 'Abriendo Teléfono Google para';
+    case 'truecaller':
+      return 'Abriendo Truecaller para';
+    case 'callapp':
+      return 'Abriendo CallApp para';
+    case 'car_bt':
+      return 'Abriendo Bluetooth del coche para';
+    case 'chooser':
+      return 'Eligiendo app para llamar a';
     case 'whatsapp':
       return 'Abriendo WhatsApp con';
     case 'sms':

@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
 import {
+  Bluetooth,
   Check,
   FileUp,
   MessageCircle,
   MessageSquare,
   Phone,
+  PhoneCall,
   Plus,
   RefreshCw,
+  Share2,
   Smartphone,
   Trash2,
   X,
@@ -146,7 +149,12 @@ export function ContactsSourcesModal({
     hint: string;
     icon: typeof Phone;
   }> = [
-    { id: 'phone', label: 'Teléfono', hint: 'Marcador nativo', icon: Phone },
+    { id: 'phone', label: 'Teléfono / BT', hint: 'Predeterminada', icon: Phone },
+    { id: 'google_dialer', label: 'Google Teléfono', hint: 'App de Google', icon: PhoneCall },
+    { id: 'truecaller', label: 'Truecaller', hint: 'Llamada Truecaller', icon: PhoneCall },
+    { id: 'callapp', label: 'CallApp', hint: 'Llamada CallApp', icon: PhoneCall },
+    { id: 'car_bt', label: 'BT Coche', hint: 'MCU manos libres', icon: Bluetooth },
+    { id: 'chooser', label: 'Elegir app', hint: 'Preguntar sistema', icon: Share2 },
     { id: 'whatsapp', label: 'WhatsApp', hint: 'Chat / llamada', icon: MessageCircle },
     { id: 'sms', label: 'SMS', hint: 'Mensaje directo', icon: MessageSquare },
   ];
@@ -204,7 +212,7 @@ export function ContactsSourcesModal({
           <h3 className="text-sm font-semibold text-slate-900">
             Aplicación para realizar la llamada o contacto
           </h3>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {callTargets.map((item) => {
               const Icon = item.icon;
               const active = preferredCallApp === item.id;
@@ -214,19 +222,25 @@ export function ContactsSourcesModal({
                   type="button"
                   onClick={() => onChangePreferredCallApp(item.id)}
                   aria-pressed={active}
-                  className={`flex flex-col items-center justify-center gap-1 p-3 min-h-[72px] rounded-2xl border text-center transition-colors ${
+                  className={`flex flex-col items-center justify-center gap-1 p-2.5 min-h-[72px] rounded-2xl border text-center transition-colors ${
                     active
                       ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <Icon className={`h-5 w-5 ${active ? 'text-emerald-700' : 'text-slate-500'}`} />
-                  <span className="text-xs font-semibold">{item.label}</span>
+                  <Icon className={`h-4 w-4 ${active ? 'text-emerald-700' : 'text-slate-500'}`} />
+                  <span className="text-xs font-semibold leading-tight">{item.label}</span>
                   <span className="text-[11px] text-slate-500 leading-tight">{item.hint}</span>
                 </button>
               );
             })}
           </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            En unidades Android (como SC9863A), elegir Truecaller, Google Teléfono, CallApp o BT
+            Coche envía el número mediante enlace directo (<span className="font-mono">intent://</span>)
+            con respaldo automático a <span className="font-mono">tel:</span>. En la APK nativa puedes
+            elegir cualquier app instalada para llamadas Bluetooth.
+          </p>
         </div>
 
         {/* Connected Contact Sources */}

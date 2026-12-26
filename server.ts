@@ -149,20 +149,24 @@ async function startServer() {
     const repo = sanitizeRepoParam(req.query.repo);
     const token = process.env.GITHUB_AUTO_FIX_TOKEN?.trim();
     const targetRepo = getAllowedTargetRepo();
+    const releaseUrl = `https://api.github.com/repos/${repo}/releases/latest`;
 
-    const headers: Record<string, string> = {
+    const baseHeaders: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'Llamada-por-voz-Car-Unit',
     };
-    if (token && repo.toLowerCase() === targetRepo.toLowerCase()) {
-      headers.Authorization = `Bearer ${token}`;
-    }
 
     try {
-      const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-        headers,
+      const useToken = Boolean(token && repo.toLowerCase() === targetRepo.toLowerCase());
+      let ghRes = await fetch(releaseUrl, {
+        headers: useToken ? { ...baseHeaders, Authorization: `Bearer ${token}` } : baseHeaders,
       });
+
+      // If the configured token is expired/invalid, retry publicly so public repos still work
+      if (useToken && (ghRes.status === 401 || ghRes.status === 403)) {
+        ghRes = await fetch(releaseUrl, { headers: baseHeaders });
+      }
 
       if (ghRes.status === 404) {
         res.json({
@@ -174,7 +178,7 @@ async function startServer() {
       }
 
       if (!ghRes.ok) {
-        res.status(502).json({
+        res.json({
           found: false,
           repo,
           message: `No se pudo consultar GitHub Releases (HTTP ${ghRes.status}).`,
@@ -208,7 +212,7 @@ async function startServer() {
         apkUrl: isSafeHttpsUrl(apkAsset?.browser_download_url),
       });
     } catch {
-      res.status(502).json({
+      res.json({
         found: false,
         repo,
         message: 'Error de red al comprobar GitHub Releases.',

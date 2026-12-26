@@ -144,17 +144,18 @@ export function AuthenticatedWorkspace({
     }
   }, []);
 
-  const executePhoneCall = useCallback(
+  const recordCallAndReset = useCallback(
     (
       contact: ContactItem,
       phone: PhoneEntry,
       viaVoice: boolean,
-      targetOverride?: CallAppTarget
+      targetOverride?: CallAppTarget,
+      deferUiReset = false
     ) => {
       cancelPendingCountdown();
       const target = targetOverride ?? preferredCallApp;
       const telNumber = phone.canonicalValue || sanitizeDialNumber(phone.value);
-      if (!telNumber) return;
+      if (!telNumber) return null;
 
       const actionUrl = getCallActionUrl(telNumber, target);
 
@@ -170,8 +171,30 @@ export function AuthenticatedWorkspace({
       };
       setCallHistory(saveCallHistoryEntry(entry));
       setLastDialedMessage(`${getCallVerb(target)} ${contact.displayName} (${phone.value})`);
-      setPendingDial(null);
-      setVoicePhase('idle');
+      if (deferUiReset) {
+        window.setTimeout(() => {
+          setPendingDial(null);
+          setVoicePhase('idle');
+        }, 120);
+      } else {
+        setPendingDial(null);
+        setVoicePhase('idle');
+      }
+      return { actionUrl, target };
+    },
+    [cancelPendingCountdown, preferredCallApp]
+  );
+
+  const executePhoneCall = useCallback(
+    (
+      contact: ContactItem,
+      phone: PhoneEntry,
+      viaVoice: boolean,
+      targetOverride?: CallAppTarget
+    ) => {
+      const result = recordCallAndReset(contact, phone, viaVoice, targetOverride);
+      if (!result) return;
+      const { actionUrl, target } = result;
 
       if (target === 'whatsapp') {
         if (externalLinkRef.current) {
@@ -188,7 +211,7 @@ export function AuthenticatedWorkspace({
         window.location.href = actionUrl;
       }
     },
-    [cancelPendingCountdown, preferredCallApp]
+    [recordCallAndReset]
   );
 
   const startConfirmCountdown = useCallback(
@@ -803,16 +826,27 @@ export function AuthenticatedWorkspace({
                     >
                       Cancelar
                     </button>
-                    <button
-                      type="button"
+                    <a
+                      href={getCallActionUrl(
+                        pendingDial.phone.canonicalValue || pendingDial.phone.value,
+                        preferredCallApp
+                      )}
+                      target={preferredCallApp === 'whatsapp' ? '_blank' : undefined}
+                      rel={preferredCallApp === 'whatsapp' ? 'noopener noreferrer' : undefined}
                       onClick={() =>
-                        executePhoneCall(pendingDial.contact, pendingDial.phone, true)
+                        recordCallAndReset(
+                          pendingDial.contact,
+                          pendingDial.phone,
+                          true,
+                          undefined,
+                          true
+                        )
                       }
                       className="min-h-[52px] px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
                     >
                       <PhoneOutgoing className="h-4 w-4" />
-                      <span>Abrir ahora</span>
-                    </button>
+                      <span>Llamar ahora</span>
+                    </a>
                   </div>
                 </div>
               )}
