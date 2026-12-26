@@ -119,6 +119,7 @@ jobs:
           git checkout -b "$BRANCH"
           git add .
           git commit -m "fix: auto-reparación IA para Issue #${{ github.event.issue.number }}"
-          git push -u origin "$BRANCH"
+          git push --force -u origin "$BRANCH"
           PR_URL=$(gh pr create --title "Auto-Fix: ${{ github.event.issue.title }}" --body "Resuelve #${{ github.event.issue.number }}" --base main --head "$BRANCH")
           gh pr merge "$PR_URL" --squash --delete-branch || gh pr merge "$PR_URL" --auto --squash
+
