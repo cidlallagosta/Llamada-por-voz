@@ -211,9 +211,6 @@ export function matchContactsByVoice(
 export function shouldAutoDial(matches: ContactMatch[]): boolean {
   if (matches.length === 0) return false;
   const top = matches[0];
-  if (top.contact.phones.length > 1) {
-    // Still allow auto-dial on primary number if confidence is very high and there's no competing contact
-  }
   if (matches.length === 1) {
     return top.score >= 0.78;
   }

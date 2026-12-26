@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const DEFAULT_GITHUB_REPO = 'cidlallagosta/LLAMADA-POR-VOZ-V2';
+const DEFAULT_GITHUB_REPO = 'cidlallagosta/Llamada-por-voz';
 const REPO_PATTERN = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
 // Server-side rate limiter to prevent spam against the GitHub API

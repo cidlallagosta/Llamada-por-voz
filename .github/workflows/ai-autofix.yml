@@ -115,7 +115,7 @@ jobs:
         run: |
           BRANCH="fix/issue-${{ github.event.issue.number }}"
           git config user.name "Gemini AutoFix Bot"
-          git config user.email "bot@https://github.com"
+          git config user.email "bot@github.com"
           git checkout -b "$BRANCH"
           git add .
           git commit -m "fix: auto-reparación IA para Issue #${{ github.event.issue.number }}"

@@ -1,5 +1,5 @@
 export const APP_VERSION = '2.0.0';
-export const DEFAULT_GITHUB_REPO = 'cidlallagosta/LLAMADA-POR-VOZ-V2';
+export const DEFAULT_GITHUB_REPO = 'cidlallagosta/Llamada-por-voz';
 
 const SETTINGS_KEY = 'llamada_por_voz_settings_v1';
 const ERROR_LOGS_KEY = 'llamada_por_voz_error_logs_v1';
@@ -11,7 +11,7 @@ export interface AppSettings {
   autoCheckUpdates: boolean;
   errorCollectionEnabled: boolean;
   autoSendEnabled: boolean;
-  githubRepo: string; // e.g. "cidlallagosta/LLAMADA-POR-VOZ-V2" (validated, never contains secrets/tokens)
+  githubRepo: string; // e.g. "cidlallagosta/Llamada-por-voz" (validated, never contains secrets/tokens)
   lastUpdateCheckAt: number | null;
   themeMode: ThemeMode;
 }

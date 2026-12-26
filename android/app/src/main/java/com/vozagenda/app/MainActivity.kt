@@ -1258,7 +1258,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val GITHUB_REPO = "cidlallagosta/LLAMADA-POR-VOZ-V2"
+        private const val GITHUB_REPO = "cidlallagosta/Llamada-por-voz"
         private const val PREFS_NAME = "llamada_por_voz_prefs"
         private const val KEY_AUTO_UPDATES = "auto_updates"
         private const val KEY_COLLECT_ERRORS = "collect_errors"
