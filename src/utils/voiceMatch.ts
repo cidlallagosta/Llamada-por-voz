@@ -52,6 +52,16 @@ export function extractSpokenContactQuery(rawTranscript: string): string {
   return cleaned;
 }
 
+export function extractSpokenPhoneNumber(rawTranscript: string): string | null {
+  const query = extractSpokenContactQuery(rawTranscript);
+  // Only treat as a spoken phone number if it contains mostly digits/spaces and >= 3 digits
+  if (!/^[\d\s+()-]+$/.test(query)) return null;
+  const hasPlus = query.trim().startsWith('+');
+  const digits = query.replace(/[^\d]/g, '');
+  if (digits.length < 3) return null;
+  return hasPlus ? `+${digits}` : digits;
+}
+
 function spanishPhoneticKey(text: string): string {
   return normalizeText(text)
     .replace(/h/g, '')

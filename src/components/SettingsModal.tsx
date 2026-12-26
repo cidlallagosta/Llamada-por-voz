@@ -18,17 +18,21 @@ import {
   buildFeedbackReport,
   buildGithubIssueUrl,
   checkForServiceWorkerUpdate,
+  checkGithubLatestRelease,
   clearErrorLogs,
+  DEFAULT_GITHUB_REPO,
   DiagnosticErrorLog,
   downloadDiagnosticsJson,
   FeedbackReportPackage,
   getDeviceModelSummary,
+  GithubReleaseInfo,
   loadAppSettings,
   loadErrorLogs,
   markLogsAsSent,
   normalizeGithubRepo,
   recordErrorLog,
   saveAppSettings,
+  sendAutoFixReportToServer,
 } from '../services/diagnostics';
 
 interface SettingsModalProps {
@@ -52,11 +56,14 @@ export function SettingsModal({
     status: 'updated' | 'up-to-date' | 'unsupported' | 'error';
     message: string;
   } | null>(null);
+  const [releaseInfo, setReleaseInfo] = useState<GithubReleaseInfo | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
 
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [generatedReport, setGeneratedReport] = useState<FeedbackReportPackage | null>(null);
+  const [isSendingAutoFix, setIsSendingAutoFix] = useState(false);
+  const [autoFixNotice, setAutoFixNotice] = useState<{ ok: boolean; message: string; issueUrl?: string | null } | null>(null);
   const [copiedAiPrompt, setCopiedAiPrompt] = useState(false);
 
   useEffect(() => {
@@ -103,8 +110,13 @@ export function SettingsModal({
   const handleCheckUpdates = async () => {
     setIsCheckingUpdate(true);
     setUpdateNotice(null);
-    const result = await checkForServiceWorkerUpdate();
-    setUpdateNotice(result);
+    setReleaseInfo(null);
+    const [swResult, ghRelease] = await Promise.all([
+      checkForServiceWorkerUpdate(),
+      checkGithubLatestRelease(repoDraft || settings.githubRepo || DEFAULT_GITHUB_REPO),
+    ]);
+    setUpdateNotice(swResult);
+    setReleaseInfo(ghRelease);
     updateSetting('lastUpdateCheckAt', Date.now());
     setLogs(loadErrorLogs());
     setIsCheckingUpdate(false);
@@ -125,14 +137,19 @@ export function SettingsModal({
     setLogs(loadErrorLogs());
     setFeedbackText('');
     setGeneratedReport(null);
+    setAutoFixNotice(null);
     setCopiedAiPrompt(false);
     setShowFeedbackDialog(true);
   };
 
-  const handleSubmitFeedback = () => {
+  const handleSubmitFeedback = async () => {
     const currentLogs = loadErrorLogs();
     const cleanedText = feedbackText.trim();
-    const report = buildFeedbackReport(cleanedText, currentLogs, repoDraft || settings.githubRepo);
+    const report = buildFeedbackReport(
+      cleanedText,
+      currentLogs,
+      repoDraft || settings.githubRepo || DEFAULT_GITHUB_REPO
+    );
     if (cleanedText) {
       const updated = recordErrorLog(
         'manual',
@@ -144,6 +161,21 @@ export function SettingsModal({
     }
     setGeneratedReport(report);
     setCopiedAiPrompt(false);
+    setAutoFixNotice(null);
+
+    if (settings.autoSendEnabled) {
+      setIsSendingAutoFix(true);
+      const serverResult = await sendAutoFixReportToServer(report.title, report.bodyMarkdown);
+      setIsSendingAutoFix(false);
+      setAutoFixNotice({
+        ok: serverResult.ok,
+        message: serverResult.message,
+        issueUrl: serverResult.issueUrl,
+      });
+      if (serverResult.ok) {
+        setLogs(markLogsAsSent());
+      }
+    }
   };
 
   const handleCopyAiPrompt = async () => {
@@ -269,6 +301,36 @@ export function SettingsModal({
             >
               {updateNotice.message}
             </p>
+          )}
+
+          {releaseInfo && (
+            <div className="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 space-y-2">
+              <p className="font-medium">{releaseInfo.message}</p>
+              <div className="flex flex-wrap gap-2">
+                {releaseInfo.apkUrl && (
+                  <a
+                    href={releaseInfo.apkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Descargar APK ({releaseInfo.tagName})</span>
+                  </a>
+                )}
+                {releaseInfo.htmlUrl && (
+                  <a
+                    href={releaseInfo.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Ver Release en GitHub</span>
+                  </a>
+                )}
+              </div>
+            </div>
           )}
         </section>
 
@@ -539,6 +601,31 @@ export function SettingsModal({
                     Versión {generatedReport.appVersion} · {generatedReport.logsIncludedCount}{' '}
                     {generatedReport.logsIncludedCount === 1 ? 'log incluido' : 'logs incluidos'}
                   </p>
+                  {isSendingAutoFix && (
+                    <p className="text-emerald-800 pt-1">
+                      Enviando automáticamente con etiqueta auto-fix...
+                    </p>
+                  )}
+                  {autoFixNotice && (
+                    <p
+                      className={`pt-1 font-medium ${
+                        autoFixNotice.ok ? 'text-emerald-800' : 'text-amber-900'
+                      }`}
+                    >
+                      {autoFixNotice.message}
+                    </p>
+                  )}
+                  {autoFixNotice?.issueUrl && (
+                    <a
+                      href={autoFixNotice.issueUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline pt-0.5"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      <span>Ver issue creado en GitHub</span>
+                    </a>
+                  )}
                 </div>
 
                 <pre className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-700 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">

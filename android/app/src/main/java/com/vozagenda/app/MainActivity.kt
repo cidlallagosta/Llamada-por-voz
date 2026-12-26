@@ -1,21 +1,32 @@
 package com.vozagenda.app
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.telephony.TelephonyManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -26,17 +37,25 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.io.StringWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.text.Normalizer
+import java.util.Locale
 import java.util.concurrent.Executors
 
 data class PhoneContact(
     val name: String,
     val number: String,
-    val normalizedName: String
+    val normalizedName: String,
+    val phoneticName: String
 ) {
     override fun toString(): String = "$name\n$number"
 }
@@ -48,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnVoice: Button
     private lateinit var btnOpenContacts: Button
     private lateinit var btnSettings: Button
+    private lateinit var btnTheme: Button
+    private lateinit var btnCancelCall: Button
     private lateinit var rgCallMode: RadioGroup
     private lateinit var etSearch: EditText
     private lateinit var lvContacts: ListView
@@ -56,9 +77,38 @@ class MainActivity : AppCompatActivity() {
     private val visibleContacts = mutableListOf<PhoneContact>()
     private lateinit var adapter: ArrayAdapter<PhoneContact>
 
+    private lateinit var audioManager: AudioManager
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
+
     private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var hasAutoStarted = false
+    private var pendingVoiceTrigger = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingCallRunnable: Runnable? = null
+
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+
+    // ACC OFF / ACC ON lifecycle receiver for SC9863A head units
+    private val accScreenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    appendInternalLog("ACC OFF / SCREEN_OFF: liberando micrófono y foco de audio")
+                    cancelPendingCall()
+                    releaseVoiceAndAudioFocus()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    if (!isListening && pendingCallRunnable == null) {
+                        tvStatus.text = "${allContacts.size} contactos listos (BT Coche)"
+                    }
+                }
+            }
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -70,33 +120,55 @@ class MainActivity : AppCompatActivity() {
 
         if (contactsOk) {
             loadContacts {
-                if (audioOk && !hasAutoStarted) {
+                if (audioOk && (pendingVoiceTrigger || !hasAutoStarted)) {
+                    pendingVoiceTrigger = false
                     hasAutoStarted = true
                     startVoiceRecognition()
                 }
             }
         } else {
             tvStatus.text = "Permiso de contactos necesario para leer tus agendas."
+            if (audioOk && pendingVoiceTrigger) {
+                pendingVoiceTrigger = false
+                startVoiceRecognition()
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        applySavedNightMode()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         installCrashCollector()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        initTextToSpeech()
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        registerReceiver(accScreenReceiver, filter)
 
         tvStatus = findViewById(R.id.tvStatus)
         tvTranscript = findViewById(R.id.tvTranscript)
         btnVoice = findViewById(R.id.btnVoice)
         btnOpenContacts = findViewById(R.id.btnOpenContacts)
         btnSettings = findViewById(R.id.btnSettings)
+        btnTheme = findViewById(R.id.btnTheme)
+        btnCancelCall = findViewById(R.id.btnCancelCall)
         rgCallMode = findViewById(R.id.rgCallMode)
         etSearch = findViewById(R.id.etSearch)
         lvContacts = findViewById(R.id.lvContacts)
 
+        updateThemeButtonLabel()
+
         adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, visibleContacts)
         lvContacts.adapter = adapter
+
+        btnTheme.setOnClickListener {
+            toggleDayNightMode()
+        }
 
         btnOpenContacts.setOnClickListener {
             val openAgenda = Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
@@ -107,12 +179,18 @@ class MainActivity : AppCompatActivity() {
             showSettingsDialog()
         }
 
+        btnCancelCall.setOnClickListener {
+            cancelPendingCall()
+            tvStatus.text = "Llamada cancelada. Pulsa HABLAR."
+        }
+
         lvContacts.setOnItemClickListener { _, _, position, _ ->
             val contact = visibleContacts.getOrNull(position) ?: return@setOnItemClickListener
-            placeCall(contact)
+            confirmAndPlaceCall(contact, speakConfirmation = false)
         }
 
         btnVoice.setOnClickListener {
+            cancelPendingCall()
             if (isListening) {
                 stopVoiceRecognition()
             } else {
@@ -128,7 +206,139 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        if (isVoiceCommandIntent(intent)) {
+            pendingVoiceTrigger = true
+        }
+
         ensurePermissionsAndStart()
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_AUTO_UPDATES, true)) {
+            checkGithubReleasesUpdate(silentIfUpToDate = true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Steering wheel physical voice button (SWC) pressed while app is already open
+        if (isVoiceCommandIntent(intent)) {
+            cancelPendingCall()
+            if (allContacts.isEmpty() && hasPermission(Manifest.permission.READ_CONTACTS)) {
+                pendingVoiceTrigger = true
+                loadContacts {
+                    pendingVoiceTrigger = false
+                    startVoiceRecognition()
+                }
+            } else {
+                startVoiceRecognition()
+            }
+        }
+    }
+
+    private fun isVoiceCommandIntent(intent: Intent?): Boolean {
+        val action = intent?.action ?: return false
+        return action == Intent.ACTION_VOICE_COMMAND ||
+            action == "android.speech.action.WEB_SEARCH"
+    }
+
+    private fun applySavedNightMode() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isNight = prefs.getBoolean(KEY_NIGHT_MODE, false)
+        AppCompatDelegate.setDefaultNightMode(
+            if (isNight) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+    }
+
+    private fun toggleDayNightMode() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val nextNight = !prefs.getBoolean(KEY_NIGHT_MODE, false)
+        prefs.edit().putBoolean(KEY_NIGHT_MODE, nextNight).apply()
+        AppCompatDelegate.setDefaultNightMode(
+            if (nextNight) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
+    }
+
+    private fun updateThemeButtonLabel() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val isNight = prefs.getBoolean(KEY_NIGHT_MODE, false)
+        btnTheme.text = if (isNight) "Día" else "Noche"
+    }
+
+    private fun initTextToSpeech() {
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val res = tts?.setLanguage(Locale("es", "ES"))
+                isTtsReady = res != TextToSpeech.LANG_MISSING_DATA &&
+                    res != TextToSpeech.LANG_NOT_SUPPORTED
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) {
+                        abandonVoiceAudioFocus()
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        abandonVoiceAudioFocus()
+                    }
+                })
+            }
+        }
+    }
+
+    private fun speakConfirmation(text: String) {
+        if (!isTtsReady) return
+        requestVoiceAudioFocus(forSpeaking = true)
+        val params = Bundle().apply {
+            putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+        }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "llamada_confirm_${System.currentTimeMillis()}")
+    }
+
+    private fun requestVoiceAudioFocus(forSpeaking: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val usage = if (forSpeaking) {
+                AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+            } else {
+                AudioAttributes.USAGE_VOICE_COMMUNICATION
+            }
+            val focusGain = if (forSpeaking) {
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            } else {
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            }
+            val attrs = AudioAttributes.Builder()
+                .setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(focusGain)
+                .setAudioAttributes(attrs)
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener { }
+                .build()
+            audioFocusRequest = req
+            audioManager.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                null,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            )
+        }
+    }
+
+    private fun abandonVoiceAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+            // Ignore audio focus cleanup errors on vendor HALs
+        }
     }
 
     private fun hasPermission(permission: String): Boolean {
@@ -138,13 +348,13 @@ class MainActivity : AppCompatActivity() {
     private fun ensurePermissionsAndStart() {
         val needed = listOf(
             Manifest.permission.READ_CONTACTS,
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CALL_PHONE
+            Manifest.permission.RECORD_AUDIO
         ).filter { !hasPermission(it) }
 
         if (needed.isEmpty()) {
             loadContacts {
-                if (!hasAutoStarted) {
+                if (pendingVoiceTrigger || !hasAutoStarted) {
+                    pendingVoiceTrigger = false
                     hasAutoStarted = true
                     startVoiceRecognition()
                 }
@@ -155,40 +365,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadContacts(onLoaded: () -> Unit) {
-        Executors.newSingleThreadExecutor().execute {
+        ioExecutor.execute {
             val loaded = mutableListOf<PhoneContact>()
             val seen = HashSet<String>()
-            // Reads contacts from ALL synced accounts (Google Contacts, Samsung, Outlook, SIM, etc.)
-            val cursor = contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(
-                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                    ContactsContract.CommonDataKinds.Phone.NUMBER
-                ),
-                null,
-                null,
-                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
-            )
+            try {
+                // Reads contacts from ALL synced accounts (Google, Samsung, Outlook, BT, SIM)
+                val cursor = contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    ),
+                    null,
+                    null,
+                    "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+                )
 
-            cursor?.use { c ->
-                val nameIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                val numIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                while (c.moveToNext()) {
-                    val name = c.getString(nameIdx)?.trim().orEmpty()
-                    val rawNum = c.getString(numIdx)?.trim().orEmpty()
-                    val cleanNum = sanitizePhone(rawNum)
-                    val key = "$name|$cleanNum"
-                    if (name.isNotEmpty() && cleanNum.isNotEmpty() && seen.add(key)) {
-                        loaded.add(PhoneContact(name, rawNum, normalizeText(name)))
+                cursor?.use { c ->
+                    val nameIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    val numIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    while (c.moveToNext()) {
+                        val name = c.getString(nameIdx)?.trim().orEmpty()
+                        val rawNum = c.getString(numIdx)?.trim().orEmpty()
+                        val cleanNum = sanitizePhone(rawNum)
+                        val key = "$name|$cleanNum"
+                        if (name.isNotEmpty() && cleanNum.isNotEmpty() && seen.add(key)) {
+                            val norm = normalizeText(name)
+                            loaded.add(PhoneContact(name, rawNum, norm, spanishPhoneticKey(norm)))
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                appendInternalLog("Error cargando contactos: ${e.message}")
             }
 
             runOnUiThread {
                 allContacts.clear()
                 allContacts.addAll(loaded)
                 filterList(etSearch.text?.toString().orEmpty())
-                tvStatus.text = "${allContacts.size} contactos listos (Google y otras agendas)."
+                tvStatus.text = "${allContacts.size} contactos listos (BT Coche)"
                 onLoaded()
             }
         }
@@ -200,29 +415,33 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            tvStatus.text = "Reconocimiento de voz no disponible en este dispositivo."
+            tvStatus.text = "Reconocimiento de voz no disponible en esta unidad."
+            appendInternalLog("SpeechRecognizer no disponible en el dispositivo")
             return
         }
 
-        speechRecognizer?.destroy()
+        releaseVoiceAndAudioFocus()
+        requestVoiceAudioFocus(forSpeaking = false)
+
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isListening = true
-                    btnVoice.text = "Escuchando..."
-                    tvStatus.text = "Te escucho: di el nombre del contacto"
+                    btnVoice.text = "PARAR"
+                    tvStatus.text = "Te escucho: di el nombre o número"
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     isListening = false
-                    btnVoice.text = "Nombrar"
+                    btnVoice.text = "HABLAR"
                 }
                 override fun onError(error: Int) {
                     isListening = false
-                    btnVoice.text = "Nombrar"
-                    tvStatus.text = "Pulsa el icono y di el nombre del contacto"
+                    btnVoice.text = "HABLAR"
+                    abandonVoiceAudioFocus()
+                    tvStatus.text = "Pulsa HABLAR o el botón del volante"
                     if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                         appendInternalLog("SpeechRecognizer error code: $error")
                     }
@@ -237,7 +456,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 override fun onResults(results: Bundle?) {
                     isListening = false
-                    btnVoice.text = "Nombrar"
+                    btnVoice.text = "HABLAR"
+                    abandonVoiceAudioFocus()
                     val spoken = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -253,13 +473,38 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
-        speechRecognizer?.startListening(intent)
+        try {
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            abandonVoiceAudioFocus()
+            appendInternalLog("Error iniciando micrófono: ${e.message}")
+            tvStatus.text = "No se pudo abrir el micrófono."
+        }
     }
 
     private fun stopVoiceRecognition() {
-        speechRecognizer?.stopListening()
+        try {
+            speechRecognizer?.stopListening()
+        } catch (_: Exception) {}
         isListening = false
-        btnVoice.text = "Nombrar"
+        btnVoice.text = "HABLAR"
+        abandonVoiceAudioFocus()
+    }
+
+    private fun releaseVoiceAndAudioFocus() {
+        try {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {}
+        speechRecognizer = null
+        try {
+            tts?.stop()
+        } catch (_: Exception) {}
+        isListening = false
+        if (::btnVoice.isInitialized) {
+            btnVoice.text = "HABLAR"
+        }
+        abandonVoiceAudioFocus()
     }
 
     private fun handleSpokenName(rawSpoken: String) {
@@ -272,33 +517,87 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        // Direct spoken phone number support (e.g., "llamar al 600 123 456")
+        val directDigits = extractDirectPhoneDigits(query)
+        if (directDigits != null) {
+            val directContact = PhoneContact(directDigits, directDigits, directDigits, directDigits)
+            confirmAndPlaceCall(directContact, speakConfirmation = true)
+            return
+        }
+
+        val queryPhon = spanishPhoneticKey(query)
         val ranked = allContacts
-            .map { contact -> contact to matchScore(query, contact.normalizedName) }
-            .filter { it.second >= 0.65 }
+            .map { contact ->
+                val score = maxOf(
+                    matchScore(query, contact.normalizedName),
+                    matchScore(queryPhon, contact.phoneticName) * 0.96
+                )
+                contact to score
+            }
+            .filter { it.second >= 0.64 }
             .sortedByDescending { it.second }
 
         if (ranked.isEmpty()) {
             tvStatus.text = "No encontré ningún contacto para «$query»."
             etSearch.setText(query)
+            speakConfirmation("No encontré a $query en la agenda")
             return
         }
 
         val best = ranked.first()
         val isUniqueBest = ranked.size == 1 ||
-            (best.second >= 0.85 && best.second - ranked[1].second >= 0.14)
+            (best.second >= 0.84 && best.second - ranked[1].second >= 0.12)
 
         if (isUniqueBest) {
-            tvStatus.text = "Llamando a ${best.first.name}..."
-            placeCall(best.first)
+            confirmAndPlaceCall(best.first, speakConfirmation = true)
         } else {
             visibleContacts.clear()
             visibleContacts.addAll(ranked.take(8).map { it.first })
             adapter.notifyDataSetChanged()
-            tvStatus.text = "Varios contactos coinciden. Pulsa uno para llamar."
+            tvStatus.text = "Varios contactos coinciden. Pulsa uno."
+            speakConfirmation("He encontrado varios contactos. Elige en pantalla.")
         }
     }
 
-    private fun placeCall(contact: PhoneContact) {
+    private fun confirmAndPlaceCall(contact: PhoneContact, speakConfirmation: Boolean) {
+        cancelPendingCall()
+        tvStatus.text = "Llamando a ${contact.name}..."
+        tvTranscript.text = "${contact.name} · ${contact.number}"
+
+        if (!speakConfirmation) {
+            placeCallViaCarBluetoothMcu(contact)
+            return
+        }
+
+        btnCancelCall.visibility = View.VISIBLE
+        speakConfirmation("Llamando a ${contact.name}")
+
+        val runnable = Runnable {
+            btnCancelCall.visibility = View.GONE
+            pendingCallRunnable = null
+            placeCallViaCarBluetoothMcu(contact)
+        }
+        pendingCallRunnable = runnable
+        mainHandler.postDelayed(runnable, 2200L)
+    }
+
+    private fun cancelPendingCall() {
+        pendingCallRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingCallRunnable = null
+        if (::btnCancelCall.isInitialized) {
+            btnCancelCall.visibility = View.GONE
+        }
+        try {
+            tts?.stop()
+        } catch (_: Exception) {}
+        abandonVoiceAudioFocus()
+    }
+
+    /**
+     * Dialing optimized for Unisoc SC9863A XYAuto / Topway / FYT car head units without SIM card.
+     * Never invokes ACTION_CALL without checking SIM readiness to avoid "Red móvil no disponible".
+     */
+    private fun placeCallViaCarBluetoothMcu(contact: PhoneContact) {
         val number = sanitizePhone(contact.number)
         if (number.isEmpty()) return
 
@@ -306,20 +605,71 @@ class MainActivity : AppCompatActivity() {
             R.id.rbWhatsApp -> {
                 val digitsOnly = number.replace(Regex("[^\\d]"), "")
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digitsOnly")))
+                return
             }
             R.id.rbChooser -> {
                 val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
                 startActivity(Intent.createChooser(dialIntent, "Llamar a ${contact.name} con..."))
-            }
-            else -> {
-                val action = if (hasPermission(Manifest.permission.CALL_PHONE)) {
-                    Intent.ACTION_CALL
-                } else {
-                    Intent.ACTION_DIAL
-                }
-                startActivity(Intent(action, Uri.parse("tel:$number")))
+                return
             }
         }
+
+        val simState = try {
+            val tm = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            tm?.simState ?: TelephonyManager.SIM_STATE_UNKNOWN
+        } catch (_: Exception) {
+            TelephonyManager.SIM_STATE_UNKNOWN
+        }
+
+        // Priority order for native XYAuto / Topway / FYT Bluetooth hands-free MCU dialers
+        val mcuBtPackages = listOf(
+            "com.xyauto.bt",
+            "com.syu.bt",
+            "com.tw.bt",
+            "com.qf.bt"
+        )
+
+        val actions = listOf(Intent.ACTION_DIAL, Intent.ACTION_VIEW)
+        for (pkg in mcuBtPackages) {
+            for (action in actions) {
+                val btIntent = Intent(action, Uri.parse("tel:$number")).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (btIntent.resolveActivity(packageManager) != null) {
+                    try {
+                        startActivity(btIntent)
+                        tvStatus.text = "Marcando vía BT ($pkg)..."
+                        return
+                    } catch (e: Exception) {
+                        appendInternalLog("Fallo al abrir $pkg ($action): ${e.message}")
+                    }
+                }
+            }
+        }
+
+        // Safe universal fallback: ACTION_DIAL works cleanly with car BT without "Red móvil no disponible"
+        val fallbackDial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(fallbackDial)
+            tvStatus.text = if (simState == TelephonyManager.SIM_STATE_READY) {
+                "Marcando ${contact.name}..."
+            } else {
+                "Abriendo marcador Bluetooth..."
+            }
+        } catch (e: Exception) {
+            appendInternalLog("Error en ACTION_DIAL respaldo: ${e.message}")
+            Toast.makeText(this, "No se encontró una app de llamadas Bluetooth", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun extractDirectPhoneDigits(query: String): String? {
+        if (!Regex("^[\\d\\s+]+$").matches(query)) return null
+        val digits = query.replace(Regex("[^\\d]"), "")
+        if (digits.length < 3) return null
+        return if (query.trim().startsWith("+")) "+$digits" else digits
     }
 
     private fun filterList(query: String) {
@@ -336,19 +686,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun normalizeText(input: String): String {
-        val nfd = Normalizer.normalize(input.lowercase(), Normalizer.Form.NFD)
+        val nfd = Normalizer.normalize(input.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         return nfd
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}\\s+]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+    }
+
+    private fun spanishPhoneticKey(text: String): String {
+        return text
+            .replace("h", "")
+            .replace("v", "b")
+            .replace("z", "s")
+            .replace(Regex("c(?=[ei])"), "s")
+            .replace("qu", "k")
+            .replace("c", "k")
+            .replace("ll", "y")
+            .replace(Regex("g(?=[ei])"), "j")
+            .replace("ñ", "n")
     }
 
     private fun stripSpanishCommandPrefix(text: String): String {
         val prefixes = listOf(
             "por favor llama a ", "llama a ", "llamar a ",
             "marca a ", "marcar a ", "llama al ", "llamar al ",
-            "telefono de ", "llama ", "llamar "
+            "marca al ", "marcar al ", "telefono de ", "llama ", "llamar "
         )
         for (p in prefixes) {
             if (text.startsWith(p)) return text.removePrefix(p).trim()
@@ -357,13 +720,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun matchScore(query: String, target: String): Double {
+        if (query.isEmpty() || target.isEmpty()) return 0.0
         if (query == target) return 1.0
         if (target.startsWith(query)) return 0.92
         val qTokens = query.split(" ").filter { it.length >= 2 }
         val tTokens = target.split(" ").filter { it.isNotEmpty() }
         if (qTokens.isNotEmpty() && tTokens.isNotEmpty()) {
             val matched = qTokens.count { qt ->
-                tTokens.any { nt -> nt == qt || nt.startsWith(qt) || levenshteinSimilarity(qt, nt) >= 0.78 }
+                tTokens.any { nt -> nt == qt || nt.startsWith(qt) || levenshteinSimilarity(qt, nt) >= 0.76 }
             }
             if (matched == qTokens.size) return 0.89
         }
@@ -405,15 +769,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun getAppVersionName(): String {
         return try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "2.0.0"
         } catch (_: Exception) {
-            "1.0"
+            "2.0.0"
         }
     }
 
     private fun getDeviceModel(): String {
         val manufacturer = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
-        return "$manufacturer ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
+        return "$manufacturer ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, ${Build.HARDWARE})"
     }
 
     private fun installCrashCollector() {
@@ -431,6 +795,90 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun checkGithubReleasesUpdate(silentIfUpToDate: Boolean = false) {
+        if (!silentIfUpToDate) {
+            Toast.makeText(this, "Comprobando GitHub Releases...", Toast.LENGTH_SHORT).show()
+        }
+        ioExecutor.execute {
+            try {
+                val url = URL("https://api.github.com/repos/$GITHUB_REPO/releases/latest")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "Llamada-por-voz-SC9863A")
+                }
+
+                val code = conn.responseCode
+                if (code == 404) {
+                    if (!silentIfUpToDate) {
+                        runOnUiThread {
+                            Toast.makeText(this, "No hay nuevas versiones en Releases todavía.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    return@execute
+                }
+                if (code !in 200..299) {
+                    if (!silentIfUpToDate) {
+                        runOnUiThread {
+                            Toast.makeText(this, "No se pudo consultar GitHub Releases (HTTP $code).", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    return@execute
+                }
+
+                val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val json = JSONObject(body)
+                val tag = json.optString("tag_name", "")
+                val htmlUrl = json.optString("html_url", "")
+                val current = getAppVersionName()
+                val hasNewer = isNewerTag(tag, current)
+
+                if (silentIfUpToDate && !hasNewer) {
+                    return@execute
+                }
+
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle(if (hasNewer) "Nueva versión disponible" else "Actualizaciones GitHub")
+                        .setMessage("Versión actual: $current\nÚltima publicada: $tag")
+                        .setPositiveButton("Abrir en GitHub") { _, _ ->
+                            if (htmlUrl.startsWith("https://")) {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+                            }
+                        }
+                        .setNegativeButton("Cerrar", null)
+                        .show()
+                }
+            } catch (e: Exception) {
+                appendInternalLog("Error comprobando Releases: ${e.message}")
+                if (!silentIfUpToDate) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Sin conexión para comprobar actualizaciones.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isNewerTag(remoteTag: String, currentVersion: String): Boolean {
+        val remoteParts = remoteTag.removePrefix("v").removePrefix("V").split(".").map {
+            it.replace(Regex("[^\\d]"), "").toIntOrNull() ?: 0
+        }
+        val currentParts = currentVersion.removePrefix("v").removePrefix("V").split(".").map {
+            it.replace(Regex("[^\\d]"), "").toIntOrNull() ?: 0
+        }
+        val maxLen = maxOf(remoteParts.size, currentParts.size)
+        for (i in 0 until maxLen) {
+            val r = remoteParts.getOrElse(i) { 0 }
+            val c = currentParts.getOrElse(i) { 0 }
+            if (r > c) return true
+            if (r < c) return false
+        }
+        return false
+    }
+
     private fun showSettingsDialog() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val items = arrayOf(
@@ -443,21 +891,30 @@ class MainActivity : AppCompatActivity() {
         )
 
         AlertDialog.Builder(this)
-            .setTitle("Ajustes · Llamada por voz")
+            .setTitle("Ajustes · v${getAppVersionName()}")
             .setMultiChoiceItems(items, checked) { _, which, isChecked ->
                 checked[which] = isChecked
             }
-            .setPositiveButton("Guardar") { _, _ ->
+            .setPositiveButton("Buscar Release") { _, _ ->
                 prefs.edit()
                     .putBoolean(KEY_AUTO_UPDATES, checked[0])
                     .putBoolean(KEY_COLLECT_ERRORS, checked[1])
                     .apply()
-                Toast.makeText(this, "Ajustes guardados", Toast.LENGTH_SHORT).show()
+                checkGithubReleasesUpdate()
             }
             .setNeutralButton("Reportar fallo o mejora") { _, _ ->
+                prefs.edit()
+                    .putBoolean(KEY_AUTO_UPDATES, checked[0])
+                    .putBoolean(KEY_COLLECT_ERRORS, checked[1])
+                    .apply()
                 showFeedbackDialog()
             }
-            .setNegativeButton("Cerrar", null)
+            .setNegativeButton("Cerrar") { _, _ ->
+                prefs.edit()
+                    .putBoolean(KEY_AUTO_UPDATES, checked[0])
+                    .putBoolean(KEY_COLLECT_ERRORS, checked[1])
+                    .apply()
+            }
             .show()
     }
 
@@ -471,7 +928,7 @@ class MainActivity : AppCompatActivity() {
 
         AlertDialog.Builder(this)
             .setTitle("Reportar fallo o mejora")
-            .setMessage("Se recopilará automáticamente la versión, tu dispositivo y los últimos errores internos.")
+            .setMessage("Se recopilará versión, modelo SC9863A/dispositivo y últimos logs internos.")
             .setView(input)
             .setPositiveButton("Enviar") { _, _ ->
                 val description = input.text?.toString()?.trim().orEmpty()
@@ -521,7 +978,7 @@ class MainActivity : AppCompatActivity() {
 
         val encodedTitle = URLEncoder.encode(title, "UTF-8")
         val encodedBody = URLEncoder.encode(body, "UTF-8")
-        val githubUrl = "https://github.com/?title=$encodedTitle&body=$encodedBody"
+        val githubUrl = "https://github.com/$GITHUB_REPO/issues/new?title=$encodedTitle&body=$encodedBody&labels=auto-fix"
 
         AlertDialog.Builder(this)
             .setTitle("Informe técnico listo")
@@ -538,15 +995,31 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Release microphone if the app goes to background (e.g., radio/navigation takes foreground)
+        if (isListening) {
+            releaseVoiceAndAudioFocus()
+        }
+    }
+
     override fun onDestroy() {
-        speechRecognizer?.destroy()
+        cancelPendingCall()
+        releaseVoiceAndAudioFocus()
+        try {
+            unregisterReceiver(accScreenReceiver)
+        } catch (_: Exception) {}
+        tts?.shutdown()
+        ioExecutor.shutdownNow()
         super.onDestroy()
     }
 
     companion object {
+        private const val GITHUB_REPO = "cidlallagosta/LLAMADA-POR-VOZ-V2"
         private const val PREFS_NAME = "llamada_por_voz_prefs"
         private const val KEY_AUTO_UPDATES = "auto_updates"
         private const val KEY_COLLECT_ERRORS = "collect_errors"
         private const val KEY_LAST_ERROR = "last_error_report"
+        private const val KEY_NIGHT_MODE = "night_mode"
     }
 }

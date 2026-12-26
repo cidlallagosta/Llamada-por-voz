@@ -52,13 +52,26 @@ function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null 
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
+function setMediaSessionState(state: 'playing' | 'paused' | 'none'): void {
+  if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.playbackState = state;
+    } catch {
+      // Ignore on browsers without writable mediaSession state
+    }
+  }
+}
+
 export function speakSpanish(text: string, enabled: boolean): void {
   if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     window.speechSynthesis.cancel();
+    setMediaSessionState('playing');
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'es-ES';
-    utterance.rate = 1.05;
+    utterance.rate = 1.0;
+    utterance.onend = () => setMediaSessionState('none');
+    utterance.onerror = () => setMediaSessionState('none');
     const voices = window.speechSynthesis.getVoices();
     const esVoice =
       voices.find((v) => v.lang.toLowerCase().startsWith('es-es')) ??
@@ -68,7 +81,7 @@ export function speakSpanish(text: string, enabled: boolean): void {
     }
     window.speechSynthesis.speak(utterance);
   } catch {
-    // Ignore speech synthesis errors on restricted platforms
+    setMediaSessionState('none');
   }
 }
 
@@ -99,6 +112,28 @@ export function useVoiceDialer({ onFinalTranscript }: UseVoiceDialerOptions) {
         // Ignore if already stopped
       }
     }
+    setMediaSessionState('none');
+    setIsListening(false);
+    setIsSpeechActive(false);
+  }, []);
+
+  const releaseMicrophoneAndSpeech = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {
+        // Ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    setMediaSessionState('none');
     setIsListening(false);
     setIsSpeechActive(false);
   }, []);
@@ -138,6 +173,7 @@ export function useVoiceDialer({ onFinalTranscript }: UseVoiceDialerOptions) {
     recognition.maxAlternatives = 3;
 
     recognition.onstart = () => {
+      setMediaSessionState('playing');
       setIsListening(true);
       setIsSpeechActive(false);
     };
@@ -184,6 +220,7 @@ export function useVoiceDialer({ onFinalTranscript }: UseVoiceDialerOptions) {
     };
 
     recognition.onend = () => {
+      setMediaSessionState('none');
       setIsListening(false);
       setIsSpeechActive(false);
       recognitionRef.current = null;
@@ -201,17 +238,26 @@ export function useVoiceDialer({ onFinalTranscript }: UseVoiceDialerOptions) {
     }
   }, []);
 
+  // Release mic and speech immediately when head unit suspends / screen turns off (ACC OFF)
   useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {
-          // Ignore
-        }
+    const handleVisibility = () => {
+      if (document.hidden) {
+        releaseMicrophoneAndSpeech();
       }
     };
-  }, []);
+    const handlePageHide = () => {
+      releaseMicrophoneAndSpeech();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      releaseMicrophoneAndSpeech();
+    };
+  }, [releaseMicrophoneAndSpeech]);
 
   return {
     isSupported,

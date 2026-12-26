@@ -1,15 +1,19 @@
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '2.0.0';
+export const DEFAULT_GITHUB_REPO = 'cidlallagosta/LLAMADA-POR-VOZ-V2';
 
 const SETTINGS_KEY = 'llamada_por_voz_settings_v1';
 const ERROR_LOGS_KEY = 'llamada_por_voz_error_logs_v1';
 const MAX_LOGS = 50;
 
+export type ThemeMode = 'day' | 'night';
+
 export interface AppSettings {
   autoCheckUpdates: boolean;
   errorCollectionEnabled: boolean;
   autoSendEnabled: boolean;
-  githubRepo: string; // e.g. "usuario/repositorio" (validated, never contains secrets/tokens)
+  githubRepo: string; // e.g. "cidlallagosta/LLAMADA-POR-VOZ-V2" (validated, never contains secrets/tokens)
   lastUpdateCheckAt: number | null;
+  themeMode: ThemeMode;
 }
 
 export interface DiagnosticErrorLog {
@@ -27,9 +31,10 @@ export interface DiagnosticErrorLog {
 const DEFAULT_SETTINGS: AppSettings = {
   autoCheckUpdates: true,
   errorCollectionEnabled: true,
-  autoSendEnabled: false,
-  githubRepo: '',
+  autoSendEnabled: true,
+  githubRepo: DEFAULT_GITHUB_REPO,
   lastUpdateCheckAt: null,
+  themeMode: 'day',
 };
 
 export function loadAppSettings(): AppSettings {
@@ -50,9 +55,13 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.autoSendEnabled === 'boolean'
           ? parsed.autoSendEnabled
           : DEFAULT_SETTINGS.autoSendEnabled,
-      githubRepo: typeof parsed.githubRepo === 'string' ? parsed.githubRepo : '',
+      githubRepo:
+        typeof parsed.githubRepo === 'string' && parsed.githubRepo.trim()
+          ? parsed.githubRepo
+          : DEFAULT_GITHUB_REPO,
       lastUpdateCheckAt:
         typeof parsed.lastUpdateCheckAt === 'number' ? parsed.lastUpdateCheckAt : null,
+      themeMode: parsed.themeMode === 'night' ? 'night' : 'day',
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -239,16 +248,15 @@ export function buildFeedbackReport(
     logsBlock,
   ].join('\n');
 
-  const normalizedRepo = normalizeGithubRepo(repoInput);
+  const normalizedRepo = normalizeGithubRepo(repoInput) ?? DEFAULT_GITHUB_REPO;
   const compactBody = bodyMarkdown.slice(0, 3500);
   const params = new URLSearchParams({
     title,
     body: compactBody,
+    labels: 'auto-fix',
   });
 
-  const githubUrl = normalizedRepo
-    ? `https://github.com/${normalizedRepo}/issues/new?${params.toString()}`
-    : `https://github.com/?${params.toString()}`;
+  const githubUrl = `https://github.com/${normalizedRepo}/issues/new?${params.toString()}`;
 
   return {
     appVersion: APP_VERSION,
@@ -259,7 +267,7 @@ export function buildFeedbackReport(
     bodyMarkdown,
     aiPromptText,
     githubUrl,
-    hasLinkedRepo: Boolean(normalizedRepo),
+    hasLinkedRepo: true,
   };
 }
 
@@ -294,8 +302,7 @@ export function buildGithubIssueUrl(
   repoInput: string,
   logs: DiagnosticErrorLog[]
 ): string | null {
-  const normalized = normalizeGithubRepo(repoInput);
-  if (!normalized) return null;
+  const normalized = normalizeGithubRepo(repoInput) ?? DEFAULT_GITHUB_REPO;
 
   const title =
     logs.length > 0
@@ -307,9 +314,145 @@ export function buildGithubIssueUrl(
   const params = new URLSearchParams({
     title,
     body,
-    labels: 'bug',
+    labels: 'auto-fix',
   });
   return `https://github.com/${normalized}/issues/new?${params.toString()}`;
+}
+
+export interface GithubAutoFixResult {
+  ok: boolean;
+  issueUrl?: string | null;
+  issueNumber?: number | null;
+  fallbackRequired?: boolean;
+  message: string;
+}
+
+export async function sendAutoFixReportToServer(
+  title: string,
+  body: string
+): Promise<GithubAutoFixResult> {
+  try {
+    const res = await fetch('/api/github/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, body }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      issueUrl?: string | null;
+      issueNumber?: number | null;
+      fallbackRequired?: boolean;
+      reason?: string;
+      error?: string;
+    };
+
+    if (res.ok && data.ok) {
+      return {
+        ok: true,
+        issueUrl: data.issueUrl ?? null,
+        issueNumber: data.issueNumber ?? null,
+        message: data.issueNumber
+          ? `Reporte #${data.issueNumber} enviado automáticamente a GitHub (etiqueta auto-fix).`
+          : 'Reporte enviado automáticamente a GitHub (etiqueta auto-fix).',
+      };
+    }
+
+    return {
+      ok: false,
+      fallbackRequired: Boolean(data.fallbackRequired),
+      message:
+        data.reason ||
+        data.error ||
+        'No se pudo enviar automáticamente. Usa el botón Enviar a GitHub.',
+    };
+  } catch {
+    return {
+      ok: false,
+      fallbackRequired: true,
+      message: 'Sin conexión con el servidor. Usa Enviar a GitHub o Copiar informe para AI Studio.',
+    };
+  }
+}
+
+export interface GithubReleaseInfo {
+  found: boolean;
+  hasUpdate: boolean;
+  repo: string;
+  tagName?: string;
+  name?: string;
+  publishedAt?: string;
+  htmlUrl?: string | null;
+  apkUrl?: string | null;
+  message: string;
+}
+
+function parseVersionParts(version: string): number[] {
+  return version
+    .replace(/^v/i, '')
+    .split('.')
+    .map((n) => parseInt(n.replace(/[^\d]/g, ''), 10) || 0);
+}
+
+export function isNewerVersion(remoteTag: string, currentVersion: string): boolean {
+  const remote = parseVersionParts(remoteTag);
+  const current = parseVersionParts(currentVersion);
+  const len = Math.max(remote.length, current.length);
+  for (let i = 0; i < len; i++) {
+    const r = remote[i] ?? 0;
+    const c = current[i] ?? 0;
+    if (r > c) return true;
+    if (r < c) return false;
+  }
+  return false;
+}
+
+export async function checkGithubLatestRelease(repoInput: string): Promise<GithubReleaseInfo> {
+  const repo = normalizeGithubRepo(repoInput) ?? DEFAULT_GITHUB_REPO;
+  try {
+    const res = await fetch(`/api/github/releases/latest?repo=${encodeURIComponent(repo)}`);
+    const data = (await res.json()) as {
+      found?: boolean;
+      repo?: string;
+      tagName?: string;
+      name?: string;
+      publishedAt?: string;
+      htmlUrl?: string | null;
+      apkUrl?: string | null;
+      message?: string;
+    };
+
+    if (!data.found || !data.tagName) {
+      return {
+        found: false,
+        hasUpdate: false,
+        repo,
+        message:
+          data.message || `No se encontraron nuevas versiones publicadas en ${repo}.`,
+      };
+    }
+
+    const hasUpdate = isNewerVersion(data.tagName, APP_VERSION);
+    return {
+      found: true,
+      hasUpdate,
+      repo,
+      tagName: data.tagName,
+      name: data.name || data.tagName,
+      publishedAt: data.publishedAt,
+      htmlUrl: data.htmlUrl ?? null,
+      apkUrl: data.apkUrl ?? null,
+      message: hasUpdate
+        ? `Nueva versión disponible en GitHub Releases: ${data.tagName}`
+        : `Tienes la última versión (${data.tagName}).`,
+    };
+  } catch {
+    return {
+      found: false,
+      hasUpdate: false,
+      repo,
+      message: 'No se pudo consultar GitHub Releases en este momento.',
+    };
+  }
 }
 
 export function downloadDiagnosticsJson(logs: DiagnosticErrorLog[]): void {

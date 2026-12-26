@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:background="@color/canvas_bg"
     android:orientation="vertical"
-    android:padding="20dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,11 +22,23 @@
             android:textStyle="bold" />
 
         <Button
+            android:id="@+id/btnTheme"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="6dp"
+            android:backgroundTint="@color/card_bg"
+            android:text="Noche"
+            android:textAllCaps="false"
+            android:textColor="@color/slate_900"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <Button
             android:id="@+id/btnOpenContacts"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_marginEnd="6dp"
-            android:backgroundTint="@color/white"
+            android:backgroundTint="@color/card_bg"
             android:text="Agenda"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
@@ -35,8 +47,8 @@
         <Button
             android:id="@+id/btnSettings"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:backgroundTint="@color/white"
+            android:layout_height="48dp"
+            android:backgroundTint="@color/card_bg"
             android:text="Ajustes"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
@@ -47,86 +59,104 @@
         android:id="@+id/tvStatus"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="Cargando todas tus agendas..."
+        android:layout_marginTop="8dp"
+        android:text="Listo para llamar por voz"
         android:textColor="@color/slate_600"
-        android:textSize="14sp" />
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
     <RadioGroup
         android:id="@+id/rgCallMode"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <RadioButton
             android:id="@+id/rbDirectCall"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:checked="true"
-            android:text="Teléfono"
-            android:textSize="13sp" />
+            android:text="BT Coche"
+            android:textColor="@color/slate_900"
+            android:textSize="14sp" />
 
         <RadioButton
             android:id="@+id/rbChooser"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="Elegir app"
-            android:textSize="13sp" />
+            android:textColor="@color/slate_900"
+            android:textSize="14sp" />
 
         <RadioButton
             android:id="@+id/rbWhatsApp"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_weight="1"
             android:text="WhatsApp"
-            android:textSize="13sp" />
+            android:textColor="@color/slate_900"
+            android:textSize="14sp" />
     </RadioGroup>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="14dp"
         android:gravity="center"
         android:orientation="vertical">
 
         <Button
             android:id="@+id/btnVoice"
-            android:layout_width="140dp"
-            android:layout_height="140dp"
+            android:layout_width="160dp"
+            android:layout_height="160dp"
             android:background="@drawable/bg_voice_button"
-            android:text="Nombrar"
+            android:text="HABLAR"
             android:textAllCaps="false"
-            android:textColor="@color/white"
-            android:textSize="17sp"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvTranscript"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:gravity="center"
-            android:minHeight="22dp"
+            android:minHeight="28dp"
             android:text=""
             android:textColor="@color/slate_900"
-            android:textSize="15sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnCancelCall"
+            android:layout_width="220dp"
+            android:layout_height="56dp"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="@color/danger_red"
+            android:text="CANCELAR LLAMADA"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 
     <EditText
         android:id="@+id/etSearch"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="52dp"
         android:layout_marginTop="12dp"
-        android:background="@color/white"
-        android:hint="Buscar en Google u otras agendas..."
+        android:background="@color/card_bg"
+        android:hint="Buscar contacto o número..."
         android:inputType="textPersonName"
-        android:paddingHorizontal="14dp"
+        android:paddingHorizontal="16dp"
         android:textColor="@color/slate_900"
-        android:textSize="15sp" />
+        android:textColorHint="@color/slate_600"
+        android:textSize="17sp" />
 
     <ListView
         android:id="@+id/lvContacts"
@@ -134,8 +164,8 @@
         android:layout_height="0dp"
         android:layout_marginTop="10dp"
         android:layout_weight="1"
-        android:background="@color/white"
-        android:divider="#E2E8F0"
+        android:background="@color/card_bg"
+        android:divider="@color/divider_color"
         android:dividerHeight="1dp" />
 
 </LinearLayout>

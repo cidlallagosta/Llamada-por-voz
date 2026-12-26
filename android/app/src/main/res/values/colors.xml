@@ -2,8 +2,11 @@
 <resources>
     <color name="emerald_600">#059669</color>
     <color name="emerald_700">#047857</color>
+    <color name="danger_red">#DC2626</color>
     <color name="slate_900">#0F172A</color>
     <color name="slate_600">#475569</color>
-    <color name="canvas_bg">#F6F7F8</color>
+    <color name="canvas_bg">#F1F5F9</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="divider_color">#CBD5E1</color>
     <color name="white">#FFFFFF</color>
 </resources>

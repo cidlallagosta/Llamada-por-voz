@@ -8,12 +8,14 @@ import {
   MessageCircle,
   MessageSquare,
   MicOff,
+  Moon,
   Phone,
   PhoneOutgoing,
   RefreshCw,
   Search,
   Settings,
   Star,
+  Sun,
   Trash2,
   Volume2,
   VolumeX,
@@ -42,6 +44,7 @@ import {
 import {
   clearCallHistory,
   extractSpokenContactQuery,
+  extractSpokenPhoneNumber,
   filterContactsByText,
   loadCallHistory,
   loadFavoriteIds,
@@ -50,6 +53,7 @@ import {
   shouldAutoDial,
   toggleFavoriteId,
 } from '../utils/voiceMatch';
+import { ThemeMode } from '../services/diagnostics';
 import { speakSpanish, useVoiceDialer } from '../hooks/useVoiceDialer';
 import { ContactAvatar } from './ContactAvatar';
 import { ContactsSourcesModal } from './ContactsSourcesModal';
@@ -69,6 +73,8 @@ interface AuthenticatedWorkspaceProps {
   onRequireReauth: (message?: string) => void;
   onOpenSettings: () => void;
   onReportError: (message: string, stack?: string, context?: string) => void;
+  themeMode: ThemeMode;
+  onToggleTheme: () => void;
   onLogout: () => void;
 }
 
@@ -94,8 +100,11 @@ export function AuthenticatedWorkspace({
   onRequireReauth,
   onOpenSettings,
   onReportError,
+  themeMode,
+  onToggleTheme,
   onLogout,
 }: AuthenticatedWorkspaceProps) {
+  const isNight = themeMode === 'night';
   const [googleContacts, setGoogleContacts] = useState<ContactItem[]>([]);
   const [isLoadingContacts, setIsLoadingContacts] = useState<boolean>(!!accessToken);
   const [contactsError, setContactsError] = useState<string | null>(null);
@@ -211,6 +220,27 @@ export function AuthenticatedWorkspace({
     (transcript: string) => {
       setLastTranscript(transcript);
       setLastDialedMessage(null);
+
+      // Direct spoken phone number support (e.g., "llamar al 600 123 456")
+      const spokenDigits = extractSpokenPhoneNumber(transcript);
+      if (spokenDigits) {
+        const directContact: ContactItem = {
+          resourceName: `dial-${spokenDigits}`,
+          displayName: spokenDigits,
+          givenName: spokenDigits,
+          familyName: '',
+          nickname: '',
+          organization: 'Número dictado',
+          photoUrl: null,
+          phones: [{ value: spokenDigits, canonicalValue: spokenDigits, label: 'Teléfono' }],
+        };
+        startConfirmCountdown({
+          contact: directContact,
+          phone: directContact.phones[0],
+          spokenQuery: spokenDigits,
+        });
+        return;
+      }
 
       if (contacts.length === 0) {
         setVoicePhase('not_found');
@@ -401,7 +431,11 @@ export function AuthenticatedWorkspace({
     : 'Agenda local / importada';
 
   return (
-    <div className="min-h-screen bg-[#F6F7F8] text-slate-900 flex flex-col pb-20 lg:pb-8">
+    <div
+      className={`min-h-screen flex flex-col pb-20 lg:pb-6 transition-colors ${
+        isNight ? 'bg-slate-950 text-slate-100' : 'bg-[#F6F7F8] text-slate-900'
+      }`}
+    >
       {/* Hidden tel:/sms: and external WhatsApp anchors triggered programmatically */}
       <a ref={dialLinkRef} href="tel:" className="sr-only" aria-hidden="true">
         Llamar
@@ -418,35 +452,53 @@ export function AuthenticatedWorkspace({
       </a>
 
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="w-full bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-8">
+      <header
+        className={`w-full border-b transition-colors ${
+          isNight ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2.5 shrink-0">
             <img
               src="/pwa-192x192.png"
               alt="Llamada por voz"
               className="h-9 w-9 rounded-xl object-cover shrink-0 border border-slate-200"
             />
-            <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            <span
+              className={`text-lg font-bold tracking-tight whitespace-nowrap ${
+                isNight ? 'text-white' : 'text-slate-900'
+              }`}
+            >
               Llamada por voz
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+          <nav
+            className={`hidden md:flex items-center gap-6 text-sm font-medium ${
+              isNight ? 'text-slate-300' : 'text-slate-600'
+            }`}
+          >
             <a
               href="#marcador"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className={`transition-colors whitespace-nowrap shrink-0 ${
+                isNight ? 'hover:text-white' : 'hover:text-slate-900'
+              }`}
             >
               Marcador
             </a>
             <a
               href="#agenda"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className={`transition-colors whitespace-nowrap shrink-0 ${
+                isNight ? 'hover:text-white' : 'hover:text-slate-900'
+              }`}
             >
               Agenda
             </a>
             <a
               href="#recientes"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className={`transition-colors whitespace-nowrap shrink-0 ${
+                isNight ? 'hover:text-white' : 'hover:text-slate-900'
+              }`}
             >
               Recientes
             </a>
@@ -456,7 +508,11 @@ export function AuthenticatedWorkspace({
             <button
               type="button"
               onClick={onLogout}
-              className="px-3.5 py-2 min-h-[44px] text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className={`px-3.5 py-2 min-h-[44px] text-sm font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+                isNight
+                  ? 'text-slate-200 hover:text-white hover:bg-slate-800'
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
+              }`}
             >
               {user ? 'Cerrar sesión' : 'Cambiar agenda'}
             </button>
@@ -465,11 +521,19 @@ export function AuthenticatedWorkspace({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 pt-5 sm:pt-8">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4 sm:pt-6">
         {/* Account & Agenda Sub-toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-600 min-w-0">
-            <span className="font-medium text-slate-900 truncate max-w-[180px] sm:max-w-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div
+            className={`flex flex-wrap items-center gap-2 text-xs sm:text-sm min-w-0 ${
+              isNight ? 'text-slate-300' : 'text-slate-600'
+            }`}
+          >
+            <span
+              className={`font-medium truncate max-w-[180px] sm:max-w-xs ${
+                isNight ? 'text-white' : 'text-slate-900'
+              }`}
+            >
               {accountSummary}
             </span>
             <span aria-hidden="true">·</span>
@@ -478,7 +542,10 @@ export function AuthenticatedWorkspace({
             </span>
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap">
-              App: <strong className="font-semibold text-slate-900">{getCallActionLabel(preferredCallApp)}</strong>
+              App:{' '}
+              <strong className={`font-semibold ${isNight ? 'text-white' : 'text-slate-900'}`}>
+                {getCallActionLabel(preferredCallApp)}
+              </strong>
             </span>
           </div>
 
@@ -493,6 +560,20 @@ export function AuthenticatedWorkspace({
             </button>
 
             <PWAInstallButton variant="secondary" />
+
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-pressed={isNight}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                isNight
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300'
+                  : 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+              }`}
+            >
+              {isNight ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              <span>{isNight ? 'Día' : 'Noche'}</span>
+            </button>
 
             <button
               type="button"
@@ -582,13 +663,23 @@ export function AuthenticatedWorkspace({
               mobileTab !== 'dialer' ? 'hidden lg:block' : 'block'
             }`}
           >
-            <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center">
+            <div
+              className={`border rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center transition-colors ${
+                isNight
+                  ? 'bg-slate-900 border-slate-700 text-white'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}
+            >
               <img
                 src="/pwa-192x192.png"
                 alt="Llamada por voz"
                 className="h-14 w-14 rounded-2xl object-cover border border-slate-200 shadow-sm mb-3"
               />
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 [text-wrap:balance]">
+              <h1
+                className={`text-2xl sm:text-3xl font-extrabold tracking-tight [text-wrap:balance] ${
+                  isNight ? 'text-white' : 'text-slate-900'
+                }`}
+              >
                 {voicePhase === 'listening'
                   ? 'Te escucho...'
                   : voicePhase === 'confirming'
@@ -598,9 +689,13 @@ export function AuthenticatedWorkspace({
                   : 'Llamada por voz'}
               </h1>
 
-              <p className="text-sm text-slate-600 mt-1.5 max-w-xs">
+              <p
+                className={`text-sm sm:text-base mt-1.5 max-w-xs ${
+                  isNight ? 'text-slate-300' : 'text-slate-600'
+                }`}
+              >
                 {voicePhase === 'listening'
-                  ? 'Di el nombre de la persona de tu agenda'
+                  ? 'Di el nombre de la persona o el número'
                   : voicePhase === 'confirming'
                   ? 'Pulsa cancelar si no es la persona correcta'
                   : voicePhase === 'unsupported'
@@ -609,20 +704,21 @@ export function AuthenticatedWorkspace({
                   ? 'Activa el permiso del micrófono en tu navegador para dictar nombres.'
                   : contacts.length === 0
                   ? 'Conecta Google Contacts o importa un archivo .vcf para empezar.'
-                  : `Pulsa el icono y di el nombre para usar ${getCallActionLabel(preferredCallApp)}`}
+                  : `Pulsa el botón gigante y di el nombre para usar ${getCallActionLabel(preferredCallApp)}`}
               </p>
 
-              {/* Central Tactile Icon Trigger */}
-              <div className="my-8">
+              {/* Central Giant Tactile Icon Trigger (>= 80dp) */}
+              <div className="my-7">
                 {voicePhase === 'unsupported' || voicePhase === 'permission_denied' ? (
-                  <div className="h-28 w-28 rounded-full bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500">
-                    <MicOff className="h-8 w-8 mb-1" />
-                    <span className="text-xs font-medium">Sin micrófono</span>
+                  <div className="h-40 w-40 rounded-full bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500">
+                    <MicOff className="h-10 w-10 mb-1" />
+                    <span className="text-sm font-semibold">Sin micrófono</span>
                   </div>
                 ) : (
                   <VoiceIconButton
                     isListening={isListening}
                     isSpeechActive={isSpeechActive}
+                    isNight={isNight}
                     disabled={isLoadingContacts || contacts.length === 0}
                     onPress={handleToggleVoice}
                   />
@@ -642,18 +738,32 @@ export function AuthenticatedWorkspace({
 
               {/* Live Transcript Readout */}
               {(isListening || interimTranscript) && (
-                <div className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-800 min-h-[48px] flex items-center justify-center">
+                <div
+                  className={`w-full px-4 py-3 rounded-2xl border text-base min-h-[52px] flex items-center justify-center ${
+                    isNight
+                      ? 'bg-slate-800 border-slate-600 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                >
                   {interimTranscript ? (
-                    <span className="font-medium">«{interimTranscript}»</span>
+                    <span className="font-semibold">«{interimTranscript}»</span>
                   ) : (
-                    <span className="text-slate-400">Esperando voz... (ej. «Llama a Laura»)</span>
+                    <span className={isNight ? 'text-slate-400' : 'text-slate-500'}>
+                      Esperando voz... (ej. «Llama a Laura»)
+                    </span>
                   )}
                 </div>
               )}
 
               {/* Automatic Call Launch Confirmation Card */}
               {voicePhase === 'confirming' && pendingDial && (
-                <div className="w-full mt-4 p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-left space-y-4">
+                <div
+                  className={`w-full mt-4 p-5 rounded-2xl border text-left space-y-4 ${
+                    isNight
+                      ? 'bg-emerald-950/70 border-emerald-500/60'
+                      : 'bg-emerald-50 border-emerald-200'
+                  }`}
+                >
                   <div className="flex items-center gap-3.5">
                     <ContactAvatar
                       name={pendingDial.contact.displayName}
@@ -661,13 +771,25 @@ export function AuthenticatedWorkspace({
                       size="lg"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-emerald-800">
+                      <p
+                        className={`text-xs sm:text-sm font-semibold ${
+                          isNight ? 'text-emerald-300' : 'text-emerald-800'
+                        }`}
+                      >
                         Iniciando en {countdownSeconds} s · {getCallActionLabel(preferredCallApp)}
                       </p>
-                      <h2 className="text-lg font-bold text-slate-900 truncate">
+                      <h2
+                        className={`text-xl font-extrabold truncate ${
+                          isNight ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
                         {pendingDial.contact.displayName}
                       </h2>
-                      <p className="text-sm font-mono text-slate-700 tabular-nums">
+                      <p
+                        className={`text-sm font-mono tabular-nums ${
+                          isNight ? 'text-slate-200' : 'text-slate-700'
+                        }`}
+                      >
                         {pendingDial.phone.label} · {pendingDial.phone.value}
                       </p>
                     </div>
@@ -677,7 +799,7 @@ export function AuthenticatedWorkspace({
                     <button
                       type="button"
                       onClick={handleCancelConfirmation}
-                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition-colors"
+                      className="min-h-[52px] px-4 py-2.5 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700 transition-colors"
                     >
                       Cancelar
                     </button>
@@ -686,7 +808,7 @@ export function AuthenticatedWorkspace({
                       onClick={() =>
                         executePhoneCall(pendingDial.contact, pendingDial.phone, true)
                       }
-                      className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
+                      className="min-h-[52px] px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
                     >
                       <PhoneOutgoing className="h-4 w-4" />
                       <span>Abrir ahora</span>
@@ -698,7 +820,11 @@ export function AuthenticatedWorkspace({
               {/* Disambiguation List */}
               {voicePhase === 'disambiguating' && matches.length > 0 && (
                 <div className="w-full mt-4 space-y-2 text-left">
-                  <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                  <div
+                    className={`flex items-center justify-between text-xs px-1 ${
+                      isNight ? 'text-slate-300' : 'text-slate-500'
+                    }`}
+                  >
                     <span>Resultados para «{lastTranscript}»</span>
                     <button
                       type="button"
@@ -706,13 +832,23 @@ export function AuthenticatedWorkspace({
                         setMatches([]);
                         setVoicePhase('idle');
                       }}
-                      className="font-medium text-slate-700 hover:text-slate-900"
+                      className={`font-semibold ${
+                        isNight
+                          ? 'text-white hover:text-emerald-300'
+                          : 'text-slate-700 hover:text-slate-900'
+                      }`}
                     >
                       Limpiar
                     </button>
                   </div>
 
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-white">
+                  <div
+                    className={`divide-y border rounded-2xl overflow-hidden ${
+                      isNight
+                        ? 'divide-slate-700 border-slate-700 bg-slate-800'
+                        : 'divide-slate-100 border-slate-200 bg-white'
+                    }`}
+                  >
                     {matches.map(({ contact }) => (
                       <div key={contact.resourceName} className="p-3.5 space-y-2.5">
                         <div className="flex items-center gap-3">
@@ -722,11 +858,19 @@ export function AuthenticatedWorkspace({
                             size="sm"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-slate-900 truncate">
+                            <p
+                              className={`text-sm font-bold truncate ${
+                                isNight ? 'text-white' : 'text-slate-900'
+                              }`}
+                            >
                               {contact.displayName}
                             </p>
                             {contact.organization && (
-                              <p className="text-xs text-slate-500 truncate">
+                              <p
+                                className={`text-xs truncate ${
+                                  isNight ? 'text-slate-300' : 'text-slate-500'
+                                }`}
+                              >
                                 {contact.organization}
                               </p>
                             )}
@@ -755,8 +899,18 @@ export function AuthenticatedWorkspace({
 
               {/* No Match State */}
               {voicePhase === 'not_found' && (
-                <div className="w-full mt-4 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-3">
-                  <p className="text-sm font-medium text-slate-900">
+                <div
+                  className={`w-full mt-4 p-4 rounded-2xl border text-left space-y-3 ${
+                    isNight
+                      ? 'bg-slate-800 border-slate-700'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <p
+                    className={`text-sm font-semibold ${
+                      isNight ? 'text-white' : 'text-slate-900'
+                    }`}
+                  >
                     No encontré ningún contacto para «{lastTranscript}».
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -807,10 +961,14 @@ export function AuthenticatedWorkspace({
             {/* Recent Voice/Manual Calls Card */}
             <div
               id="recientes"
-              className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 space-y-4"
+              className={`border rounded-3xl p-5 sm:p-6 space-y-4 transition-colors ${
+                isNight ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
+              }`}
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900">Llamadas recientes</h2>
+                <h2 className={`text-base font-semibold ${isNight ? 'text-white' : 'text-slate-900'}`}>
+                  Llamadas recientes
+                </h2>
                 {callHistory.length > 0 && (
                   <button
                     type="button"
@@ -818,7 +976,11 @@ export function AuthenticatedWorkspace({
                       clearCallHistory();
                       setCallHistory([]);
                     }}
-                    className="text-xs font-medium text-slate-500 hover:text-slate-900 min-h-[44px] px-2"
+                    className={`text-xs font-medium min-h-[44px] px-2 ${
+                      isNight
+                        ? 'text-slate-300 hover:text-white'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
                   >
                     Borrar
                   </button>
@@ -826,11 +988,11 @@ export function AuthenticatedWorkspace({
               </div>
 
               {callHistory.length === 0 ? (
-                <p className="text-sm text-slate-500 py-2">
+                <p className={`text-sm py-2 ${isNight ? 'text-slate-300' : 'text-slate-500'}`}>
                   Todavía no has realizado llamadas desde Llamada por voz.
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-100">
+                <ul className={`divide-y ${isNight ? 'divide-slate-800' : 'divide-slate-100'}`}>
                   {callHistory.slice(0, 5).map((entry) => (
                     <li key={entry.id}>
                       <button
@@ -864,7 +1026,9 @@ export function AuthenticatedWorkspace({
                             false
                           );
                         }}
-                        className="w-full text-left flex items-center justify-between gap-3 py-3 min-h-[56px] hover:bg-slate-50 -mx-2 px-2 rounded-xl transition-colors"
+                        className={`w-full text-left flex items-center justify-between gap-3 py-3 min-h-[56px] -mx-2 px-2 rounded-xl transition-colors ${
+                          isNight ? 'hover:bg-slate-800' : 'hover:bg-slate-50'
+                        }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <ContactAvatar
@@ -873,17 +1037,31 @@ export function AuthenticatedWorkspace({
                             size="sm"
                           />
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-slate-900 truncate">
+                            <p
+                              className={`text-sm font-semibold truncate ${
+                                isNight ? 'text-white' : 'text-slate-900'
+                              }`}
+                            >
                               {entry.displayName}
                             </p>
-                            <p className="text-xs text-slate-500 truncate tabular-nums">
+                            <p
+                              className={`text-xs truncate tabular-nums ${
+                                isNight ? 'text-slate-300' : 'text-slate-500'
+                              }`}
+                            >
                               <span className="font-mono">{entry.phoneNumber}</span>
                               <span aria-hidden="true"> · </span>
                               <span>{formatCallTime(entry.calledAt)}</span>
                             </p>
                           </div>
                         </div>
-                        <span className="h-10 w-10 shrink-0 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                        <span
+                          className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center ${
+                            isNight
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
                           <CallAppIcon className="h-4 w-4" />
                         </span>
                       </button>
@@ -985,14 +1163,20 @@ export function AuthenticatedWorkspace({
           {/* RIGHT COLUMN: Unified Agenda */}
           <section
             id="agenda"
-            className={`lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 space-y-5 ${
-              mobileTab !== 'agenda' ? 'hidden lg:block' : 'block'
-            }`}
+            className={`lg:col-span-7 border rounded-3xl p-5 sm:p-6 space-y-5 transition-colors ${
+              isNight ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
+            } ${mobileTab !== 'agenda' ? 'hidden lg:block' : 'block'}`}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Agenda de contactos</h2>
-                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                <h2 className={`text-lg font-bold ${isNight ? 'text-white' : 'text-slate-900'}`}>
+                  Agenda de contactos
+                </h2>
+                <p
+                  className={`text-xs mt-0.5 tabular-nums ${
+                    isNight ? 'text-slate-300' : 'text-slate-500'
+                  }`}
+                >
                   {isLoadingContacts
                     ? 'Sincronizando con Google Contacts...'
                     : `${filteredContacts.length} de ${contacts.length} contactos · Google: ${googleContacts.length} · Otros: ${localContacts.length}`}
@@ -1034,7 +1218,11 @@ export function AuthenticatedWorkspace({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar por nombre, apodo, empresa o número..."
                 aria-label="Buscar contacto"
-                className="w-full h-11 pl-10 pr-10 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-600 focus:outline-none transition-colors"
+                className={`w-full h-12 pl-10 pr-10 rounded-xl border text-sm sm:text-base focus:border-emerald-500 focus:outline-none transition-colors ${
+                  isNight
+                    ? 'bg-slate-800 border-slate-700 text-white placeholder:text-slate-400 focus:bg-slate-800'
+                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white'
+                }`}
               />
               {searchQuery && (
                 <button
@@ -1096,7 +1284,11 @@ export function AuthenticatedWorkspace({
                 ) : null}
               </div>
             ) : (
-              <ul className="divide-y divide-slate-100 max-h-[620px] overflow-y-auto pr-1">
+              <ul
+                className={`divide-y max-h-[620px] overflow-y-auto pr-1 ${
+                  isNight ? 'divide-slate-800' : 'divide-slate-100'
+                }`}
+              >
                 {filteredContacts.map((contact) => {
                   const isFav = favorites.includes(contact.resourceName);
                   const isExpanded = expandedContactId === contact.resourceName;
@@ -1109,7 +1301,9 @@ export function AuthenticatedWorkspace({
                         <button
                           type="button"
                           onClick={() => setExpandedContactId(isExpanded ? null : contact.resourceName)}
-                          className="flex items-center gap-3.5 min-w-0 flex-1 text-left rounded-xl p-1 -ml-1 hover:bg-slate-50 transition-colors"
+                          className={`flex items-center gap-3.5 min-w-0 flex-1 text-left rounded-xl p-1 -ml-1 transition-colors ${
+                            isNight ? 'hover:bg-slate-800' : 'hover:bg-slate-50'
+                          }`}
                         >
                           <ContactAvatar
                             name={contact.displayName}
@@ -1117,10 +1311,18 @@ export function AuthenticatedWorkspace({
                             size="md"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-slate-900 truncate">
+                            <p
+                              className={`text-sm sm:text-base font-semibold truncate ${
+                                isNight ? 'text-white' : 'text-slate-900'
+                              }`}
+                            >
                               {contact.displayName}
                             </p>
-                            <p className="text-xs text-slate-500 truncate mt-0.5 tabular-nums">
+                            <p
+                              className={`text-xs truncate mt-0.5 tabular-nums ${
+                                isNight ? 'text-slate-300' : 'text-slate-500'
+                              }`}
+                            >
                               <span>{primaryPhone.label}</span>
                               <span aria-hidden="true"> · </span>
                               <span className="font-mono">{primaryPhone.value}</span>
@@ -1129,7 +1331,11 @@ export function AuthenticatedWorkspace({
                               {contact.phones.length > 1 && (
                                 <>
                                   <span aria-hidden="true"> · </span>
-                                  <span className="text-emerald-700 font-medium">
+                                  <span
+                                    className={`font-medium ${
+                                      isNight ? 'text-emerald-400' : 'text-emerald-700'
+                                    }`}
+                                  >
                                     +{contact.phones.length - 1} más
                                   </span>
                                 </>
@@ -1227,14 +1433,24 @@ export function AuthenticatedWorkspace({
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Navegación principal"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200"
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t transition-colors ${
+          isNight
+            ? 'bg-slate-900/95 border-slate-700'
+            : 'bg-white/95 border-slate-200'
+        }`}
       >
         <div className="grid grid-cols-3 h-16">
           <button
             type="button"
             onClick={() => setMobileTab('dialer')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-              mobileTab === 'dialer' ? 'text-emerald-700' : 'text-slate-500'
+              mobileTab === 'dialer'
+                ? isNight
+                  ? 'text-emerald-400'
+                  : 'text-emerald-700'
+                : isNight
+                ? 'text-slate-400'
+                : 'text-slate-500'
             }`}
           >
             <Phone className="h-5 w-5" />
@@ -1244,7 +1460,13 @@ export function AuthenticatedWorkspace({
             type="button"
             onClick={() => setMobileTab('agenda')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-              mobileTab === 'agenda' ? 'text-emerald-700' : 'text-slate-500'
+              mobileTab === 'agenda'
+                ? isNight
+                  ? 'text-emerald-400'
+                  : 'text-emerald-700'
+                : isNight
+                ? 'text-slate-400'
+                : 'text-slate-500'
             }`}
           >
             <BookUser className="h-5 w-5" />
@@ -1254,7 +1476,13 @@ export function AuthenticatedWorkspace({
             type="button"
             onClick={() => setMobileTab('recents')}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-              mobileTab === 'recents' ? 'text-emerald-700' : 'text-slate-500'
+              mobileTab === 'recents'
+                ? isNight
+                  ? 'text-emerald-400'
+                  : 'text-emerald-700'
+                : isNight
+                ? 'text-slate-400'
+                : 'text-slate-500'
             }`}
           >
             <Clock className="h-5 w-5" />

@@ -4,6 +4,7 @@ interface VoiceIconButtonProps {
   isListening: boolean;
   isSpeechActive: boolean;
   disabled?: boolean;
+  isNight?: boolean;
   onPress: () => void;
 }
 
@@ -11,6 +12,7 @@ export function VoiceIconButton({
   isListening,
   isSpeechActive,
   disabled = false,
+  isNight = false,
   onPress,
 }: VoiceIconButtonProps) {
   return (
@@ -19,15 +21,17 @@ export function VoiceIconButton({
         <>
           <span
             aria-hidden="true"
-            className={`absolute inset-0 rounded-full border-2 border-emerald-400/50 transition-transform duration-300 ${
-              isSpeechActive ? 'scale-[1.35] opacity-70' : 'scale-[1.22] opacity-40 animate-ping'
+            className={`absolute inset-0 rounded-full border-4 transition-transform duration-300 ${
+              isNight ? 'border-emerald-400/70' : 'border-emerald-500/60'
+            } ${
+              isSpeechActive ? 'scale-[1.3] opacity-80' : 'scale-[1.18] opacity-50 animate-ping'
             }`}
           />
           <span
             aria-hidden="true"
-            className={`absolute inset-0 rounded-full bg-emerald-500/15 transition-transform duration-200 ${
-              isSpeechActive ? 'scale-[1.18]' : 'scale-[1.1]'
-            }`}
+            className={`absolute inset-0 rounded-full transition-transform duration-200 ${
+              isNight ? 'bg-emerald-400/20' : 'bg-emerald-500/15'
+            } ${isSpeechActive ? 'scale-[1.14]' : 'scale-[1.08]'}`}
           />
         </>
       )}
@@ -36,29 +40,37 @@ export function VoiceIconButton({
         type="button"
         onClick={onPress}
         disabled={disabled}
-        aria-label={isListening ? 'Detener escucha por voz' : 'Pulsar icono para hablar y llamar'}
+        aria-label={isListening ? 'Detener escucha por voz' : 'Pulsar icono gigante para hablar y llamar'}
         aria-pressed={isListening}
-        className={`relative z-10 flex h-28 w-28 sm:h-32 sm:w-32 flex-col items-center justify-center rounded-full shadow-lg transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`relative z-10 flex h-40 w-40 sm:h-44 sm:w-44 lg:h-48 lg:w-48 flex-col items-center justify-center rounded-full shadow-xl transition-all duration-150 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-emerald-400 active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed ${
           isListening
-            ? 'bg-slate-900 text-white shadow-slate-900/20 ring-4 ring-emerald-500/30'
-            : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-900/20'
+            ? isNight
+              ? 'bg-red-600 text-white shadow-red-950/60 ring-4 ring-red-400/60'
+              : 'bg-slate-950 text-white shadow-slate-900/30 ring-4 ring-emerald-500/40'
+            : isNight
+            ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-emerald-950/60 ring-4 ring-emerald-300/40'
+            : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-900/25'
         }`}
       >
         {isListening ? (
           <>
-            <Square className="h-7 w-7 fill-current mb-1" />
-            <span className="text-xs font-semibold tracking-tight whitespace-nowrap">
+            <Square className="h-11 w-11 fill-current mb-2" />
+            <span className="text-lg font-extrabold tracking-tight whitespace-nowrap">
               Detener
             </span>
           </>
         ) : (
           <>
-            <div className="relative flex items-center justify-center mb-1">
-              <Phone className="h-9 w-9 stroke-[2.2]" />
-              <Mic className="h-4 w-4 absolute -top-1 -right-2.5 text-emerald-100 stroke-[2.5]" />
+            <div className="relative flex items-center justify-center mb-2">
+              <Phone className="h-14 w-14 stroke-[2.4]" />
+              <Mic
+                className={`h-6 w-6 absolute -top-1.5 -right-4 stroke-[2.8] ${
+                  isNight ? 'text-slate-950' : 'text-emerald-100'
+                }`}
+              />
             </div>
-            <span className="text-xs font-semibold tracking-tight whitespace-nowrap">
-              Nombrar
+            <span className="text-lg font-extrabold tracking-tight whitespace-nowrap">
+              Hablar
             </span>
           </>
         )}

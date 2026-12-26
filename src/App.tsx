@@ -25,9 +25,12 @@ import {
 } from './services/externalContacts';
 import {
   checkForServiceWorkerUpdate,
+  checkGithubLatestRelease,
+  GithubReleaseInfo,
   loadAppSettings,
   recordErrorLog,
   saveAppSettings,
+  ThemeMode,
 } from './services/diagnostics';
 import { CallAppTarget, ContactItem } from './types/contacts';
 import { SignedOutLanding } from './components/SignedOutLanding';
@@ -52,6 +55,17 @@ export default function App() {
   const [showLandingSourcesModal, setShowLandingSourcesModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [autoReportNotice, setAutoReportNotice] = useState<string | null>(null);
+  const [availableRelease, setAvailableRelease] = useState<GithubReleaseInfo | null>(null);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadAppSettings().themeMode);
+
+  const handleToggleTheme = useCallback(() => {
+    setThemeMode((prev) => {
+      const next: ThemeMode = prev === 'night' ? 'day' : 'night';
+      const current = loadAppSettings();
+      saveAppSettings({ ...current, themeMode: next });
+      return next;
+    });
+  }, []);
 
   const captureError = useCallback(
     (
@@ -94,7 +108,13 @@ export default function App() {
 
     const settings = loadAppSettings();
     if (settings.autoCheckUpdates) {
-      void checkForServiceWorkerUpdate().then(() => {
+      void Promise.all([
+        checkForServiceWorkerUpdate(),
+        checkGithubLatestRelease(settings.githubRepo),
+      ]).then(([, ghRelease]) => {
+        if (ghRelease.hasUpdate) {
+          setAvailableRelease(ghRelease);
+        }
         const latest = loadAppSettings();
         saveAppSettings({ ...latest, lastUpdateCheckAt: Date.now() });
       });
@@ -243,6 +263,39 @@ export default function App() {
     </div>
   ) : null;
 
+  const releaseToast = availableRelease && !autoReportNotice ? (
+    <div
+      role="status"
+      className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-sm z-50 flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-950 text-white border border-emerald-700 shadow-xl"
+    >
+      <div className="flex-1 min-w-0 space-y-2">
+        <p className="text-xs font-semibold leading-relaxed">
+          {availableRelease.message}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {(availableRelease.apkUrl || availableRelease.htmlUrl) && (
+            <a
+              href={availableRelease.apkUrl || availableRelease.htmlUrl || '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center px-3 py-1.5 min-h-[36px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors"
+            >
+              {availableRelease.apkUrl ? 'Descargar APK' : 'Ver Release'}
+            </a>
+          )}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => setAvailableRelease(null)}
+        aria-label="Cerrar aviso de actualización"
+        className="p-1 text-emerald-300 hover:text-white shrink-0"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  ) : null;
+
   if (!isGoogleConnected && !useLocalMode) {
     return (
       <>
@@ -293,13 +346,17 @@ export default function App() {
         onRequireReauth={handleRequireReauth}
         onOpenSettings={() => setShowSettingsModal(true)}
         onReportError={(msg, stack, context) => captureError('api', msg, stack, context)}
+        themeMode={themeMode}
+        onToggleTheme={handleToggleTheme}
         onLogout={handleLogout}
       />
       <SettingsModal
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
+        onSettingsChanged={(next) => setThemeMode(next.themeMode)}
       />
       {autoReportToast}
+      {releaseToast}
       <OfflineIndicator />
     </>
   );

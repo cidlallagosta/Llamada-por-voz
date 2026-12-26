@@ -5,9 +5,11 @@ import appGradle from '../../android/app/build.gradle.kts?raw';
 import androidManifest from '../../android/app/src/main/AndroidManifest.xml?raw';
 import stringsXml from '../../android/app/src/main/res/values/strings.xml?raw';
 import colorsXml from '../../android/app/src/main/res/values/colors.xml?raw';
+import nightColorsXml from '../../android/app/src/main/res/values-night/colors.xml?raw';
 import themesXml from '../../android/app/src/main/res/values/themes.xml?raw';
 import voiceButtonXml from '../../android/app/src/main/res/drawable/bg_voice_button.xml?raw';
 import activityMainXml from '../../android/app/src/main/res/layout/activity_main.xml?raw';
+import activityMainLandXml from '../../android/app/src/main/res/layout-land/activity_main.xml?raw';
 import mainActivityKt from '../../android/app/src/main/java/com/vozagenda/app/MainActivity.kt?raw';
 
 interface ZipEntryInput {
@@ -119,9 +121,11 @@ export async function downloadAndroidProjectZip(): Promise<void> {
     { path: 'LlamadaPorVoz-Android/app/src/main/AndroidManifest.xml', content: androidManifest },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/values/strings.xml', content: stringsXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/values/colors.xml', content: colorsXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/values-night/colors.xml', content: nightColorsXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/values/themes.xml', content: themesXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_voice_button.xml', content: voiceButtonXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/activity_main.xml', content: activityMainXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/layout-land/activity_main.xml', content: activityMainLandXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/java/com/vozagenda/app/MainActivity.kt', content: mainActivityKt },
   ];
 
