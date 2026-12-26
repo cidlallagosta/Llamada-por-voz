@@ -1,3 +1,4 @@
+// Sistema Auto-Fix verificado en VozAgenda.
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
