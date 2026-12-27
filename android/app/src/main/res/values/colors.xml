@@ -1,12 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Modo Día (alto contraste diurno) -->
     <color name="emerald_600">#059669</color>
     <color name="emerald_700">#047857</color>
+    <color name="auto_orange">#EA580C</color>
+    <color name="auto_orange_glow">#40EA580C</color>
+    <color name="emerald_glow">#40059669</color>
     <color name="danger_red">#DC2626</color>
     <color name="slate_900">#0F172A</color>
     <color name="slate_600">#475569</color>
-    <color name="canvas_bg">#F1F5F9</color>
+    <color name="canvas_bg">#EEF2F6</color>
     <color name="card_bg">#FFFFFF</color>
+    <color name="card_elevated">#F8FAFC</color>
+    <color name="card_border">#CBD5E1</color>
+    <color name="key_bg">#FFFFFF</color>
+    <color name="key_pressed">#E2E8F0</color>
     <color name="divider_color">#CBD5E1</color>
+    <color name="pill_inactive_bg">#E2E8F0</color>
+    <color name="pill_inactive_text">#1E293B</color>
+    <color name="delete_bg">#FFF7ED</color>
+    <color name="delete_border">#FDBA74</color>
+    <color name="delete_text">#C2410C</color>
     <color name="white">#FFFFFF</color>
 </resources>

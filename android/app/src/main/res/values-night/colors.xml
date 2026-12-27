@@ -1,12 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Modo Noche Automotriz (por defecto para pantalla 7" SC9863A) -->
     <color name="emerald_600">#10B981</color>
     <color name="emerald_700">#059669</color>
+    <color name="auto_orange">#FF8C00</color>
+    <color name="auto_orange_glow">#55FF8C00</color>
+    <color name="emerald_glow">#5510B981</color>
     <color name="danger_red">#EF4444</color>
     <color name="slate_900">#F8FAFC</color>
-    <color name="slate_600">#CBD5E1</color>
-    <color name="canvas_bg">#020617</color>
-    <color name="card_bg">#0F172A</color>
-    <color name="divider_color">#334155</color>
-    <color name="white">#0F172A</color>
+    <color name="slate_600">#94A3B8</color>
+    <color name="canvas_bg">#0B1320</color>
+    <color name="card_bg">#111B2E</color>
+    <color name="card_elevated">#162238</color>
+    <color name="card_border">#1E293B</color>
+    <color name="key_bg">#162238</color>
+    <color name="key_pressed">#24344D</color>
+    <color name="divider_color">#1E293B</color>
+    <color name="pill_inactive_bg">#0E1726</color>
+    <color name="pill_inactive_text">#CBD5E1</color>
+    <color name="delete_bg">#2A1A10</color>
+    <color name="delete_border">#8A4B08</color>
+    <color name="delete_text">#FFB347</color>
+    <color name="white">#FFFFFF</color>
 </resources>

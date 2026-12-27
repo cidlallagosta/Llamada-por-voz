@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Halo exterior naranja intenso al escuchar -->
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/auto_orange_glow" />
+            <stroke
+                android:width="3dp"
+                android:color="@color/auto_orange" />
+        </shape>
+    </item>
+    <!-- Núcleo naranja/rojo de escucha activa -->
+    <item
+        android:bottom="10dp"
+        android:left="10dp"
+        android:right="10dp"
+        android:top="10dp">
+        <shape android:shape="oval">
+            <gradient
+                android:angle="135"
+                android:endColor="#DC2626"
+                android:startColor="@color/auto_orange"
+                android:type="linear" />
+            <stroke
+                android:width="4dp"
+                android:color="#FDBA74" />
+        </shape>
+    </item>
+</layer-list>

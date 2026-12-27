@@ -4,13 +4,22 @@
     android:layout_height="match_parent"
     android:background="@color/canvas_bg"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="12dp">
 
+    <!-- Barra Superior Táctil -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@string/app_name"
+            android:src="@mipmap/ic_launcher" />
 
         <TextView
             android:layout_width="0dp"
@@ -20,174 +29,523 @@
             android:maxLines="1"
             android:text="@string/app_name"
             android:textColor="@color/slate_900"
-            android:textSize="19sp"
+            android:textSize="18sp"
             android:textStyle="bold" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnPickCallApp"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
-            android:backgroundTint="@color/card_bg"
+            android:layout_height="52dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_top_button"
             android:minWidth="0dp"
             android:paddingHorizontal="10dp"
             android:text="App BT"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnTheme"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
-            android:backgroundTint="@color/card_bg"
+            android:layout_height="52dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_top_button"
             android:minWidth="0dp"
             android:paddingHorizontal="10dp"
-            android:text="Noche"
+            android:text="Día"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnOpenContacts"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
-            android:backgroundTint="@color/card_bg"
+            android:layout_height="52dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_top_button"
             android:minWidth="0dp"
             android:paddingHorizontal="10dp"
             android:text="Agenda"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="12sp" />
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnSettings"
             android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:backgroundTint="@color/card_bg"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_top_button"
             android:minWidth="0dp"
             android:paddingHorizontal="10dp"
             android:text="Ajustes"
             android:textAllCaps="false"
             android:textColor="@color/slate_900"
-            android:textSize="12sp" />
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/tvStatus"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="Listo para llamar por voz"
-        android:textColor="@color/slate_600"
-        android:textSize="16sp"
-        android:textStyle="bold" />
-
-    <RadioGroup
-        android:id="@+id/rgCallMode"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="horizontal">
-
-        <RadioButton
-            android:id="@+id/rbDirectCall"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:checked="true"
-            android:text="BT Coche"
-            android:textColor="@color/slate_900"
-            android:textSize="14sp" />
-
-        <RadioButton
-            android:id="@+id/rbChooser"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:text="Elegir app"
-            android:textColor="@color/slate_900"
-            android:textSize="14sp" />
-
-        <RadioButton
-            android:id="@+id/rbWhatsApp"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:text="WhatsApp"
-            android:textColor="@color/slate_900"
-            android:textSize="14sp" />
-    </RadioGroup>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_card_panel"
         android:gravity="center"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="12dp">
 
-        <Button
-            android:id="@+id/btnVoice"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
-            android:background="@drawable/bg_voice_button"
-            android:text="HABLAR"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Listo para llamar por voz"
+            android:textColor="@color/slate_600"
+            android:textSize="15sp"
             android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/btnVoice"
+            android:layout_width="180dp"
+            android:layout_height="180dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_voice_button"
+            android:clickable="true"
+            android:contentDescription="Pulsar para hablar y llamar"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/ivVoiceIcon"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_mic_large" />
+
+            <TextView
+                android:id="@+id/tvVoiceLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="HABLAR"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvTranscript"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="6dp"
             android:gravity="center"
-            android:minHeight="28dp"
             android:text=""
             android:textColor="@color/slate_900"
-            android:textSize="18sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
-        <Button
+        <TextView
+            android:id="@+id/tvVoiceHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text=""
+            android:textColor="@color/auto_orange"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnCancelCall"
-            android:layout_width="220dp"
-            android:layout_height="56dp"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
             android:layout_marginTop="8dp"
-            android:backgroundTint="@color/danger_red"
+            android:background="@drawable/bg_delete_action"
             android:text="CANCELAR LLAMADA"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/danger_red"
             android:textSize="15sp"
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
 
-    <EditText
-        android:id="@+id/etSearch"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="12dp"
-        android:background="@color/card_bg"
-        android:hint="Buscar contacto o número..."
-        android:inputType="textPersonName"
-        android:paddingHorizontal="16dp"
-        android:textColor="@color/slate_900"
-        android:textColorHint="@color/slate_600"
-        android:textSize="17sp" />
-
-    <ListView
-        android:id="@+id/lvContacts"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="10dp"
         android:layout_weight="1"
-        android:background="@color/card_bg"
-        android:divider="@color/divider_color"
-        android:dividerHeight="1dp" />
+        android:background="@drawable/bg_card_panel"
+        android:orientation="vertical"
+        android:padding="12dp">
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnModeDirect"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_mode_pill_active"
+                android:text="BT Coche"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnModeChooser"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_mode_pill_inactive"
+                android:text="Elegir app"
+                android:textAllCaps="false"
+                android:textColor="@color/pill_inactive_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnModeWhatsApp"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_mode_pill_inactive"
+                android:text="WhatsApp"
+                android:textAllCaps="false"
+                android:textColor="@color/pill_inactive_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_search_box"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="4dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_search" />
+
+            <EditText
+                android:id="@+id/etSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:hint="Buscar contacto o número..."
+                android:imeOptions="actionSearch"
+                android:inputType="textPersonName"
+                android:singleLine="true"
+                android:textColor="@color/slate_900"
+                android:textColorHint="@color/slate_600"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/btnClearSearch"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Limpiar búsqueda"
+                android:padding="11dp"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/keypadContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvDialDisplay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:background="@drawable/bg_search_box"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:hint="Marca un número..."
+                    android:minHeight="44dp"
+                    android:text=""
+                    android:textColor="@color/slate_900"
+                    android:textColorHint="@color/slate_600"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey1"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="1"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey2"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="2"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey3"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="3"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey4"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="4"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey5"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="5"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey6"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="6"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey7"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="7"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey8"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="8"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey9"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="9"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginBottom="6dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKeyStar"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="*"
+                        android:textColor="@color/auto_orange"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKey0"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="0"
+                        android:textColor="@color/slate_900"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnKeyHash"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_keypad_key"
+                        android:text="#"
+                        android:textColor="@color/auto_orange"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnDialDelete"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="0.4"
+                        android:background="@drawable/bg_delete_action"
+                        android:text="BORRAR"
+                        android:textAllCaps="false"
+                        android:textColor="@color/delete_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnDialCall"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.6"
+                        android:background="@drawable/bg_call_action"
+                        android:text="LLAMAR"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <LinearLayout
+            android:id="@+id/contactsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:orientation="horizontal">
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnBackToKeypad"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_mode_pill_inactive"
+                    android:text="Ver teclado"
+                    android:textAllCaps="false"
+                    android:textColor="@color/slate_900"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnSystemContacts"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_top_button"
+                    android:text="Agenda sistema"
+                    android:textAllCaps="false"
+                    android:textColor="@color/auto_orange"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ListView
+                android:id="@+id/lvContacts"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:divider="@android:color/transparent"
+                android:dividerHeight="0dp"
+                android:listSelector="@android:color/transparent" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

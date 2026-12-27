@@ -28,12 +28,15 @@ import android.telephony.TelephonyManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.LayoutInflater
 import android.view.View
-import android.widget.ArrayAdapter
+import android.view.ViewGroup
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.ListView
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,23 +70,72 @@ data class DialerAppOption(
     val label: String
 )
 
+class ContactCardAdapter(
+    private val context: Context,
+    private val items: List<PhoneContact>,
+    private val onCallClick: (PhoneContact) -> Unit
+) : BaseAdapter() {
+    override fun getCount(): Int = items.size
+    override fun getItem(position: Int): PhoneContact = items[position]
+    override fun getItemId(position: Int): Long = position.toLong()
+
+    override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+        val view = convertView ?: LayoutInflater.from(context)
+            .inflate(R.layout.item_contact_card, parent, false)
+        val contact = items[position]
+
+        val tvInitials = view.findViewById<TextView>(R.id.tvContactInitials)
+        val tvName = view.findViewById<TextView>(R.id.tvContactName)
+        val tvNumber = view.findViewById<TextView>(R.id.tvContactNumber)
+        val btnCall = view.findViewById<ImageButton>(R.id.btnCardCall)
+
+        val parts = contact.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val initials = when {
+            parts.isEmpty() -> "?"
+            parts.size == 1 -> parts[0].take(2).uppercase(Locale.ROOT)
+            else -> "${parts[0].first()}${parts.last().first()}".uppercase(Locale.ROOT)
+        }
+        tvInitials.text = initials
+        tvName.text = contact.name
+        tvNumber.text = contact.number
+
+        view.setOnClickListener { onCallClick(contact) }
+        btnCall.setOnClickListener { onCallClick(contact) }
+        return view
+    }
+}
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var tvStatus: TextView
     private lateinit var tvTranscript: TextView
-    private lateinit var btnVoice: Button
+    private lateinit var tvVoiceHint: TextView
+    private lateinit var tvDialDisplay: TextView
+    private lateinit var btnVoice: View
+    private lateinit var tvVoiceLabel: TextView
     private lateinit var btnPickCallApp: Button
     private lateinit var btnOpenContacts: Button
     private lateinit var btnSettings: Button
     private lateinit var btnTheme: Button
     private lateinit var btnCancelCall: Button
-    private lateinit var rgCallMode: RadioGroup
+    private lateinit var btnModeDirect: Button
+    private lateinit var btnModeChooser: Button
+    private lateinit var btnModeWhatsApp: Button
+    private lateinit var btnClearSearch: ImageButton
+    private lateinit var keypadContainer: View
+    private lateinit var contactsContainer: View
+    private lateinit var btnBackToKeypad: Button
+    private lateinit var btnSystemContacts: Button
     private lateinit var etSearch: EditText
     private lateinit var lvContacts: ListView
 
     private val allContacts = mutableListOf<PhoneContact>()
     private val visibleContacts = mutableListOf<PhoneContact>()
-    private lateinit var adapter: ArrayAdapter<PhoneContact>
+    private lateinit var adapter: ContactCardAdapter
+
+    private var selectedCallMode = CALL_MODE_DIRECT
+    private var showingContactsMode = false
+    private val dialedNumber = StringBuilder()
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -118,6 +170,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val speechIntentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        abandonVoiceAudioFocus()
+        if (result.resultCode == RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+            if (spoken.isNotBlank()) {
+                handleSpokenName(spoken)
+            }
+        }
+    }
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -131,14 +198,18 @@ class MainActivity : AppCompatActivity() {
                 if (audioOk && (pendingVoiceTrigger || !hasAutoStarted)) {
                     pendingVoiceTrigger = false
                     hasAutoStarted = true
-                    startVoiceRecognition()
+                    if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                        startVoiceRecognition()
+                    }
                 }
             }
         } else {
             tvStatus.text = "Permiso de contactos necesario para leer tus agendas."
             if (audioOk && pendingVoiceTrigger) {
                 pendingVoiceTrigger = false
-                startVoiceRecognition()
+                if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                    startVoiceRecognition()
+                }
             }
         }
     }
@@ -160,20 +231,34 @@ class MainActivity : AppCompatActivity() {
 
         tvStatus = findViewById(R.id.tvStatus)
         tvTranscript = findViewById(R.id.tvTranscript)
+        tvVoiceHint = findViewById(R.id.tvVoiceHint)
+        tvDialDisplay = findViewById(R.id.tvDialDisplay)
         btnVoice = findViewById(R.id.btnVoice)
+        tvVoiceLabel = findViewById(R.id.tvVoiceLabel)
         btnPickCallApp = findViewById(R.id.btnPickCallApp)
         btnOpenContacts = findViewById(R.id.btnOpenContacts)
         btnSettings = findViewById(R.id.btnSettings)
         btnTheme = findViewById(R.id.btnTheme)
         btnCancelCall = findViewById(R.id.btnCancelCall)
-        rgCallMode = findViewById(R.id.rgCallMode)
+        btnModeDirect = findViewById(R.id.btnModeDirect)
+        btnModeChooser = findViewById(R.id.btnModeChooser)
+        btnModeWhatsApp = findViewById(R.id.btnModeWhatsApp)
+        btnClearSearch = findViewById(R.id.btnClearSearch)
+        keypadContainer = findViewById(R.id.keypadContainer)
+        contactsContainer = findViewById(R.id.contactsContainer)
+        btnBackToKeypad = findViewById(R.id.btnBackToKeypad)
+        btnSystemContacts = findViewById(R.id.btnSystemContacts)
         etSearch = findViewById(R.id.etSearch)
         lvContacts = findViewById(R.id.lvContacts)
 
         updateThemeButtonLabel()
         syncCallModeSelectionUi()
+        updateVoiceAvailabilityHint()
+        updateRightPanelVisibility()
 
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, visibleContacts)
+        adapter = ContactCardAdapter(this, visibleContacts) { contact ->
+            confirmAndPlaceCall(contact, speakConfirmation = false)
+        }
         lvContacts.adapter = adapter
 
         btnPickCallApp.setOnClickListener {
@@ -185,9 +270,50 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnOpenContacts.setOnClickListener {
+            showingContactsMode = true
+            filterList(etSearch.text?.toString().orEmpty())
+            updateRightPanelVisibility()
+        }
+
+        btnBackToKeypad.setOnClickListener {
+            showingContactsMode = false
+            etSearch.setText("")
+            updateRightPanelVisibility()
+        }
+
+        btnSystemContacts.setOnClickListener {
             val openAgenda = Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
             startActivity(Intent.createChooser(openAgenda, "Abrir agenda de contactos"))
         }
+
+        btnModeDirect.setOnClickListener {
+            selectedCallMode = CALL_MODE_DIRECT
+            if (getPreferredDialerPkg() == DIALER_CHOOSER) {
+                setPreferredDialerPkg(DIALER_AUTO)
+            } else {
+                updateCallModePillsUi()
+                tvStatus.text = buildReadyStatusText()
+            }
+        }
+
+        btnModeChooser.setOnClickListener {
+            selectedCallMode = CALL_MODE_CHOOSER
+            setPreferredDialerPkg(DIALER_CHOOSER)
+        }
+
+        btnModeWhatsApp.setOnClickListener {
+            selectedCallMode = CALL_MODE_WHATSAPP
+            updateCallModePillsUi()
+            tvStatus.text = "${allContacts.size} contactos · Modo WhatsApp"
+        }
+
+        btnClearSearch.setOnClickListener {
+            etSearch.setText("")
+            showingContactsMode = false
+            updateRightPanelVisibility()
+        }
+
+        setupKeypad()
 
         btnSettings.setOnClickListener {
             showSettingsDialog()
@@ -196,11 +322,6 @@ class MainActivity : AppCompatActivity() {
         btnCancelCall.setOnClickListener {
             cancelPendingCall()
             tvStatus.text = "Llamada cancelada. Pulsa HABLAR."
-        }
-
-        lvContacts.setOnItemClickListener { _, _, position, _ ->
-            val contact = visibleContacts.getOrNull(position) ?: return@setOnItemClickListener
-            confirmAndPlaceCall(contact, speakConfirmation = false)
         }
 
         btnVoice.setOnClickListener {
@@ -215,7 +336,10 @@ class MainActivity : AppCompatActivity() {
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                filterList(s?.toString().orEmpty())
+                val query = s?.toString().orEmpty()
+                btnClearSearch.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+                filterList(query)
+                updateRightPanelVisibility()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -258,7 +382,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun applySavedNightMode() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val isNight = prefs.getBoolean(KEY_NIGHT_MODE, false)
+        val isNight = prefs.getBoolean(KEY_NIGHT_MODE, true)
         AppCompatDelegate.setDefaultNightMode(
             if (isNight) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         )
@@ -266,7 +390,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleDayNightMode() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val nextNight = !prefs.getBoolean(KEY_NIGHT_MODE, false)
+        val nextNight = !prefs.getBoolean(KEY_NIGHT_MODE, true)
         prefs.edit().putBoolean(KEY_NIGHT_MODE, nextNight).apply()
         AppCompatDelegate.setDefaultNightMode(
             if (nextNight) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
@@ -275,8 +399,91 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateThemeButtonLabel() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val isNight = prefs.getBoolean(KEY_NIGHT_MODE, false)
+        val isNight = prefs.getBoolean(KEY_NIGHT_MODE, true)
         btnTheme.text = if (isNight) "Día" else "Noche"
+    }
+
+    private fun updateVoiceAvailabilityHint() {
+        val available = SpeechRecognizer.isRecognitionAvailable(this)
+        if (available) {
+            tvVoiceHint.visibility = View.GONE
+        } else {
+            tvVoiceHint.visibility = View.VISIBLE
+            tvVoiceHint.text = "Voz no integrada — pulsa HABLAR para probar selector o usa teclado"
+        }
+    }
+
+    private fun setVoiceButtonListeningState(listening: Boolean) {
+        if (!::btnVoice.isInitialized || !::tvVoiceLabel.isInitialized) return
+        btnVoice.setBackgroundResource(
+            if (listening) R.drawable.bg_voice_button_listening else R.drawable.bg_voice_button
+        )
+        tvVoiceLabel.text = if (listening) "PARAR" else "HABLAR"
+    }
+
+    private fun updateRightPanelVisibility() {
+        val hasQuery = etSearch.text?.isNotBlank() == true
+        val showContacts = showingContactsMode || hasQuery
+        keypadContainer.visibility = if (showContacts) View.GONE else View.VISIBLE
+        contactsContainer.visibility = if (showContacts) View.VISIBLE else View.GONE
+    }
+
+    private fun setupKeypad() {
+        val keyMap = listOf(
+            R.id.btnKey1 to "1",
+            R.id.btnKey2 to "2",
+            R.id.btnKey3 to "3",
+            R.id.btnKey4 to "4",
+            R.id.btnKey5 to "5",
+            R.id.btnKey6 to "6",
+            R.id.btnKey7 to "7",
+            R.id.btnKey8 to "8",
+            R.id.btnKey9 to "9",
+            R.id.btnKeyStar to "*",
+            R.id.btnKey0 to "0",
+            R.id.btnKeyHash to "#"
+        )
+        for ((id, digit) in keyMap) {
+            findViewById<Button>(id).setOnClickListener {
+                if (dialedNumber.length < 24) {
+                    dialedNumber.append(digit)
+                    tvDialDisplay.text = dialedNumber.toString()
+                }
+            }
+        }
+        // Long-press 0 inserts '+' for international numbers
+        findViewById<Button>(R.id.btnKey0).setOnLongClickListener {
+            if (dialedNumber.isEmpty()) {
+                dialedNumber.append("+")
+                tvDialDisplay.text = dialedNumber.toString()
+                true
+            } else {
+                false
+            }
+        }
+
+        val btnDelete = findViewById<Button>(R.id.btnDialDelete)
+        btnDelete.setOnClickListener {
+            if (dialedNumber.isNotEmpty()) {
+                dialedNumber.deleteCharAt(dialedNumber.length - 1)
+                tvDialDisplay.text = dialedNumber.toString()
+            }
+        }
+        btnDelete.setOnLongClickListener {
+            dialedNumber.clear()
+            tvDialDisplay.text = ""
+            true
+        }
+
+        findViewById<Button>(R.id.btnDialCall).setOnClickListener {
+            val raw = dialedNumber.toString().trim()
+            if (raw.isEmpty()) {
+                Toast.makeText(this, "Marca un número en el teclado o pulsa HABLAR", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val direct = PhoneContact(raw, raw, raw, raw)
+            confirmAndPlaceCall(direct, speakConfirmation = false)
+        }
     }
 
     private fun initTextToSpeech() {
@@ -374,7 +581,9 @@ class MainActivity : AppCompatActivity() {
                 if (pendingVoiceTrigger || !hasAutoStarted) {
                     pendingVoiceTrigger = false
                     hasAutoStarted = true
-                    startVoiceRecognition()
+                    if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                        startVoiceRecognition()
+                    }
                 }
             }
         } else {
@@ -427,14 +636,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun launchSpeechFallbackOrSearch() {
+        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Di el nombre o número a llamar")
+        }
+        try {
+            requestVoiceAudioFocus(forSpeaking = false)
+            speechIntentLauncher.launch(speechIntent)
+            return
+        } catch (e: Exception) {
+            abandonVoiceAudioFocus()
+            appendInternalLog("Fallback ACTION_RECOGNIZE_SPEECH no disponible: ${e.message}")
+        }
+
+        // Si tampoco hay actividad externa de voz, abrir búsqueda rápida de contactos
+        showingContactsMode = true
+        updateRightPanelVisibility()
+        etSearch.requestFocus()
+        Toast.makeText(
+            this,
+            "Motor de voz no disponible en esta unidad. Usa búsqueda o teclado.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
     private fun startVoiceRecognition() {
         if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
             permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             return
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            tvStatus.text = "Reconocimiento de voz no disponible en esta unidad."
-            appendInternalLog("SpeechRecognizer no disponible en el dispositivo")
+            updateVoiceAvailabilityHint()
+            tvStatus.text = "Probando selector de voz del sistema..."
+            appendInternalLog("SpeechRecognizer no disponible; intentando ACTION_RECOGNIZE_SPEECH")
+            launchSpeechFallbackOrSearch()
             return
         }
 
@@ -445,7 +682,7 @@ class MainActivity : AppCompatActivity() {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     isListening = true
-                    btnVoice.text = "PARAR"
+                    setVoiceButtonListeningState(true)
                     tvStatus.text = "Te escucho: di el nombre o número"
                 }
                 override fun onBeginningOfSpeech() {}
@@ -453,11 +690,11 @@ class MainActivity : AppCompatActivity() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     isListening = false
-                    btnVoice.text = "HABLAR"
+                    setVoiceButtonListeningState(false)
                 }
                 override fun onError(error: Int) {
                     isListening = false
-                    btnVoice.text = "HABLAR"
+                    setVoiceButtonListeningState(false)
                     abandonVoiceAudioFocus()
                     tvStatus.text = "Pulsa HABLAR o el botón del volante"
                     if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
@@ -474,7 +711,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 override fun onResults(results: Bundle?) {
                     isListening = false
-                    btnVoice.text = "HABLAR"
+                    setVoiceButtonListeningState(false)
                     abandonVoiceAudioFocus()
                     val spoken = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -496,7 +733,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             abandonVoiceAudioFocus()
             appendInternalLog("Error iniciando micrófono: ${e.message}")
-            tvStatus.text = "No se pudo abrir el micrófono."
+            launchSpeechFallbackOrSearch()
         }
     }
 
@@ -505,7 +742,7 @@ class MainActivity : AppCompatActivity() {
             speechRecognizer?.stopListening()
         } catch (_: Exception) {}
         isListening = false
-        btnVoice.text = "HABLAR"
+        setVoiceButtonListeningState(false)
         abandonVoiceAudioFocus()
     }
 
@@ -519,9 +756,7 @@ class MainActivity : AppCompatActivity() {
             tts?.stop()
         } catch (_: Exception) {}
         isListening = false
-        if (::btnVoice.isInitialized) {
-            btnVoice.text = "HABLAR"
-        }
+        setVoiceButtonListeningState(false)
         abandonVoiceAudioFocus()
     }
 
@@ -572,6 +807,8 @@ class MainActivity : AppCompatActivity() {
             visibleContacts.clear()
             visibleContacts.addAll(ranked.take(8).map { it.first })
             adapter.notifyDataSetChanged()
+            showingContactsMode = true
+            updateRightPanelVisibility()
             tvStatus.text = "Varios contactos coinciden. Pulsa uno."
             speakConfirmation("He encontrado varios contactos. Elige en pantalla.")
         }
@@ -643,25 +880,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateCallModePillsUi() {
+        val activeGreen = R.drawable.bg_mode_pill_active
+        val activeOrange = R.drawable.bg_mode_pill_active_orange
+        val inactive = R.drawable.bg_mode_pill_inactive
+        val inactiveText = ContextCompat.getColor(this, R.color.pill_inactive_text)
+        val activeText = ContextCompat.getColor(this, R.color.white)
+
+        btnModeDirect.setBackgroundResource(if (selectedCallMode == CALL_MODE_DIRECT) activeGreen else inactive)
+        btnModeDirect.setTextColor(if (selectedCallMode == CALL_MODE_DIRECT) activeText else inactiveText)
+
+        btnModeChooser.setBackgroundResource(if (selectedCallMode == CALL_MODE_CHOOSER) activeOrange else inactive)
+        btnModeChooser.setTextColor(if (selectedCallMode == CALL_MODE_CHOOSER) activeText else inactiveText)
+
+        btnModeWhatsApp.setBackgroundResource(if (selectedCallMode == CALL_MODE_WHATSAPP) activeGreen else inactive)
+        btnModeWhatsApp.setTextColor(if (selectedCallMode == CALL_MODE_WHATSAPP) activeText else inactiveText)
+    }
+
     private fun syncCallModeSelectionUi() {
         val pkg = getPreferredDialerPkg()
         when (pkg) {
             DIALER_CHOOSER -> {
                 btnPickCallApp.text = "Elegir"
-                rgCallMode.check(R.id.rbChooser)
+                selectedCallMode = CALL_MODE_CHOOSER
             }
             DIALER_AUTO -> {
                 btnPickCallApp.text = "App BT"
-                if (rgCallMode.checkedRadioButtonId != R.id.rbWhatsApp) {
-                    rgCallMode.check(R.id.rbDirectCall)
+                if (selectedCallMode != CALL_MODE_WHATSAPP) {
+                    selectedCallMode = CALL_MODE_DIRECT
                 }
             }
             else -> {
                 val shortLabel = getAppDisplayLabel(pkg).take(10)
                 btnPickCallApp.text = shortLabel
-                rgCallMode.check(R.id.rbDirectCall)
+                selectedCallMode = CALL_MODE_DIRECT
             }
         }
+        updateCallModePillsUi()
     }
 
     private fun isBluetoothHfpConnected(): Boolean? {
@@ -839,7 +1094,7 @@ class MainActivity : AppCompatActivity() {
         // Always release speech/TTS audio focus before handing audio to Bluetooth HFP
         abandonVoiceAudioFocus()
 
-        if (rgCallMode.checkedRadioButtonId == R.id.rbWhatsApp) {
+        if (selectedCallMode == CALL_MODE_WHATSAPP) {
             val digitsOnly = number.replace(Regex("[^\\d]"), "")
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digitsOnly")))
@@ -852,7 +1107,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val preferredPkg = getPreferredDialerPkg()
-        if (rgCallMode.checkedRadioButtonId == R.id.rbChooser || preferredPkg == DIALER_CHOOSER) {
+        if (selectedCallMode == CALL_MODE_CHOOSER || preferredPkg == DIALER_CHOOSER) {
             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -1263,10 +1518,13 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_AUTO_UPDATES = "auto_updates"
         private const val KEY_COLLECT_ERRORS = "collect_errors"
         private const val KEY_LAST_ERROR = "last_error_report"
-        private const val KEY_NIGHT_MODE = "night_mode"
+        private const val KEY_NIGHT_MODE = "night_mode_v2"
         private const val KEY_PREFERRED_DIALER_PKG = "preferred_dialer_pkg"
         private const val DIALER_AUTO = "auto"
         private const val DIALER_CHOOSER = "chooser"
+        private const val CALL_MODE_DIRECT = 0
+        private const val CALL_MODE_CHOOSER = 1
+        private const val CALL_MODE_WHATSAPP = 2
 
         private val MCU_BT_PACKAGES = listOf(
             "com.xyauto.bt",

@@ -8,8 +8,29 @@ import colorsXml from '../../android/app/src/main/res/values/colors.xml?raw';
 import nightColorsXml from '../../android/app/src/main/res/values-night/colors.xml?raw';
 import themesXml from '../../android/app/src/main/res/values/themes.xml?raw';
 import voiceButtonXml from '../../android/app/src/main/res/drawable/bg_voice_button.xml?raw';
+import voiceButtonListeningXml from '../../android/app/src/main/res/drawable/bg_voice_button_listening.xml?raw';
+import cardPanelXml from '../../android/app/src/main/res/drawable/bg_card_panel.xml?raw';
+import topButtonXml from '../../android/app/src/main/res/drawable/bg_top_button.xml?raw';
+import modePillActiveXml from '../../android/app/src/main/res/drawable/bg_mode_pill_active.xml?raw';
+import modePillActiveOrangeXml from '../../android/app/src/main/res/drawable/bg_mode_pill_active_orange.xml?raw';
+import modePillInactiveXml from '../../android/app/src/main/res/drawable/bg_mode_pill_inactive.xml?raw';
+import searchBoxXml from '../../android/app/src/main/res/drawable/bg_search_box.xml?raw';
+import keypadKeyXml from '../../android/app/src/main/res/drawable/bg_keypad_key.xml?raw';
+import callActionXml from '../../android/app/src/main/res/drawable/bg_call_action.xml?raw';
+import deleteActionXml from '../../android/app/src/main/res/drawable/bg_delete_action.xml?raw';
+import contactCardBgXml from '../../android/app/src/main/res/drawable/bg_contact_card.xml?raw';
+import icMicLargeXml from '../../android/app/src/main/res/drawable/ic_mic_large.xml?raw';
+import icBluetoothXml from '../../android/app/src/main/res/drawable/ic_bluetooth.xml?raw';
+import icThemeXml from '../../android/app/src/main/res/drawable/ic_theme.xml?raw';
+import icContactsXml from '../../android/app/src/main/res/drawable/ic_contacts.xml?raw';
+import icSettingsXml from '../../android/app/src/main/res/drawable/ic_settings.xml?raw';
+import icSearchXml from '../../android/app/src/main/res/drawable/ic_search.xml?raw';
+import icCloseXml from '../../android/app/src/main/res/drawable/ic_close.xml?raw';
+import icPhoneCallXml from '../../android/app/src/main/res/drawable/ic_phone_call.xml?raw';
+import icBackspaceXml from '../../android/app/src/main/res/drawable/ic_backspace.xml?raw';
 import activityMainXml from '../../android/app/src/main/res/layout/activity_main.xml?raw';
 import activityMainLandXml from '../../android/app/src/main/res/layout-land/activity_main.xml?raw';
+import itemContactCardXml from '../../android/app/src/main/res/layout/item_contact_card.xml?raw';
 import mainActivityKt from '../../android/app/src/main/java/com/vozagenda/app/MainActivity.kt?raw';
 
 interface ZipEntryInput {
@@ -124,8 +145,29 @@ export async function downloadAndroidProjectZip(): Promise<void> {
     { path: 'LlamadaPorVoz-Android/app/src/main/res/values-night/colors.xml', content: nightColorsXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/values/themes.xml', content: themesXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_voice_button.xml', content: voiceButtonXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_voice_button_listening.xml', content: voiceButtonListeningXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_card_panel.xml', content: cardPanelXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_top_button.xml', content: topButtonXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_mode_pill_active.xml', content: modePillActiveXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_mode_pill_active_orange.xml', content: modePillActiveOrangeXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_mode_pill_inactive.xml', content: modePillInactiveXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_search_box.xml', content: searchBoxXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_keypad_key.xml', content: keypadKeyXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_call_action.xml', content: callActionXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_delete_action.xml', content: deleteActionXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_contact_card.xml', content: contactCardBgXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_mic_large.xml', content: icMicLargeXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_bluetooth.xml', content: icBluetoothXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_theme.xml', content: icThemeXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_contacts.xml', content: icContactsXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_settings.xml', content: icSettingsXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_search.xml', content: icSearchXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_close.xml', content: icCloseXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_phone_call.xml', content: icPhoneCallXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_backspace.xml', content: icBackspaceXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/activity_main.xml', content: activityMainXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout-land/activity_main.xml', content: activityMainLandXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/item_contact_card.xml', content: itemContactCardXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/java/com/vozagenda/app/MainActivity.kt', content: mainActivityKt },
   ];
 

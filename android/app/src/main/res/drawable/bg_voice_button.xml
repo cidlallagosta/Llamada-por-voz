@@ -1,5 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/emerald_600" />
-    <size android:width="140dp" android:height="140dp" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Halo exterior naranja/verde automotriz -->
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/emerald_glow" />
+            <stroke
+                android:width="3dp"
+                android:color="@color/auto_orange_glow" />
+        </shape>
+    </item>
+    <!-- Anillo luminoso verde llamada -->
+    <item
+        android:bottom="10dp"
+        android:left="10dp"
+        android:right="10dp"
+        android:top="10dp">
+        <shape android:shape="oval">
+            <gradient
+                android:angle="135"
+                android:endColor="#047857"
+                android:startColor="@color/emerald_600"
+                android:type="linear" />
+            <stroke
+                android:width="4dp"
+                android:color="#6EE7B7" />
+        </shape>
+    </item>
+</layer-list>
