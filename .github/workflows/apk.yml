@@ -37,7 +37,7 @@ jobs:
       - name: Configurar Capacitor Android
         run: |
           rm -rf android capacitor.config.ts capacitor.config.json
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/screen-orientation --legacy-peer-deps
           cat << 'EOF' > capacitor.config.json
           {
             "appId": "com.cidlallagosta.llamadaporvoz",
@@ -46,6 +46,8 @@ jobs:
           }
           EOF
           npx cap add android
+          # Permitir rotación controlada dinámicamente desde la app (Coche vs Auto)
+          sed -i 's|android:name=".MainActivity"|android:name=".MainActivity" android:screenOrientation="user"|g' android/app/src/main/AndroidManifest.xml
           # Procesar icono al 100% si existe public/app-icon.png o app_icon.png
           ICON_SRC=$(find . -maxdepth 3 \( -name "app-icon.png" -o -name "app_icon.png" \) | head -n 1)
           if [ -n "$ICON_SRC" ]; then
@@ -87,4 +89,4 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
           gh release create "$TAG" "$APK_NAME" \
             --title "Llamada por voz $TAG" \
-            --notes "Nueva versión compilada automáticamente tras actualización o reparación."
+            --notes "Nueva versión con botón de rotación automática (Coche / Móvil) y adaptación vertical."
