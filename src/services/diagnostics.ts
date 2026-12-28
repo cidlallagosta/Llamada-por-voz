@@ -125,12 +125,24 @@ export function clearErrorLogs(): void {
   }
 }
 
+export function isIgnoredUnauthorizedDomainError(message?: string, context?: string): boolean {
+  const combined = `${message ?? ''} ${context ?? ''}`.toLowerCase();
+  return (
+    combined.includes('auth/unauthorized-domain') ||
+    combined.includes('dominio no está autorizado') ||
+    combined.includes('domain is not authorized')
+  );
+}
+
 export function recordErrorLog(
   source: DiagnosticErrorLog['source'],
   message: string,
   stack?: string,
   context?: string
 ): DiagnosticErrorLog[] {
+  if (source !== 'manual' && isIgnoredUnauthorizedDomainError(message, context)) {
+    return loadErrorLogs();
+  }
   const settings = loadAppSettings();
   if (!settings.errorCollectionEnabled && source !== 'manual') {
     return loadErrorLogs();

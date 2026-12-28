@@ -27,13 +27,14 @@ import {
   checkForServiceWorkerUpdate,
   checkGithubLatestRelease,
   GithubReleaseInfo,
+  isIgnoredUnauthorizedDomainError,
   loadAppSettings,
   recordErrorLog,
   saveAppSettings,
   ScreenOrientationMode,
   ThemeMode,
 } from './services/diagnostics';
-import { applyScreenOrientation } from './utils/screenOrientation';
+import { applyScreenOrientation, isCapacitorOrLocalhost } from './utils/screenOrientation';
 import { CallAppTarget, ContactItem } from './types/contacts';
 import { SignedOutLanding } from './components/SignedOutLanding';
 import { AuthenticatedWorkspace } from './components/AuthenticatedWorkspace';
@@ -42,14 +43,15 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { SettingsModal } from './components/SettingsModal';
 
 export default function App() {
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const isNativeOrLocalhost = isCapacitorOrLocalhost();
+  const [isCheckingAuth, setIsCheckingAuth] = useState(!isNativeOrLocalhost);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
-  const [useLocalMode, setUseLocalMode] = useState(false);
+  const [useLocalMode, setUseLocalMode] = useState(isNativeOrLocalhost);
   const [localContacts, setLocalContacts] = useState<ContactItem[]>(() => loadLocalContacts());
   const [preferredCallApp, setPreferredCallApp] = useState<CallAppTarget>(() =>
     loadPreferredCallApp()
@@ -93,6 +95,9 @@ export default function App() {
       stack?: string,
       context?: string
     ) => {
+      if (isIgnoredUnauthorizedDomainError(message, context)) {
+        return;
+      }
       recordErrorLog(source, message, stack, context);
       const settings = loadAppSettings();
       if (settings.errorCollectionEnabled && settings.autoSendEnabled) {
@@ -146,6 +151,11 @@ export default function App() {
   }, [captureError]);
 
   useEffect(() => {
+    if (isNativeOrLocalhost) {
+      setIsCheckingAuth(false);
+      setUseLocalMode(true);
+      return;
+    }
     const unsubscribe = initAuth(
       (signedInUser, accessToken) => {
         setUser(signedInUser);
@@ -161,7 +171,7 @@ export default function App() {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [isNativeOrLocalhost]);
 
   const handleLogin = async () => {
     setIsLoggingIn(true);
@@ -176,7 +186,16 @@ export default function App() {
         setShowLandingSourcesModal(false);
       }
     } catch (err) {
+      const errCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
       const msg = getAuthErrorMessage(err);
+      if (errCode === 'auth/unauthorized-domain' || isIgnoredUnauthorizedDomainError(msg)) {
+        setUseLocalMode(true);
+        setAuthNotice(null);
+        return;
+      }
       setAuthNotice(msg);
       captureError(
         'api',
@@ -237,7 +256,7 @@ export default function App() {
 
   if (isCheckingAuth) {
     return (
-      <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center px-4">
+      <div className="min-h-screen safe-area-shell bg-[#F6F7F8] flex items-center justify-center px-4">
         <div className="flex flex-col items-center gap-3 text-slate-600">
           <img
             src="/pwa-192x192.png"

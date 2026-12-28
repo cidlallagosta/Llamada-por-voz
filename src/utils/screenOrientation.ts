@@ -9,10 +9,20 @@ interface CapacitorScreenOrientationPlugin {
 
 interface CapacitorWindow extends Window {
   Capacitor?: {
+    isNativePlatform?: () => boolean;
     Plugins?: {
       ScreenOrientation?: CapacitorScreenOrientationPlugin;
     };
   };
+}
+
+export function isCapacitorOrLocalhost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as CapacitorWindow).Capacitor;
+  if (typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform()) {
+    return true;
+  }
+  return window.location.hostname === 'localhost';
 }
 
 interface LockableScreenOrientation {

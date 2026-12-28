@@ -56,7 +56,7 @@ import {
   toggleFavoriteId,
 } from '../utils/voiceMatch';
 import { ScreenOrientationMode, ThemeMode } from '../services/diagnostics';
-import { useIsPortrait } from '../utils/screenOrientation';
+import { isCapacitorOrLocalhost, useIsPortrait } from '../utils/screenOrientation';
 import { speakSpanish, useVoiceDialer } from '../hooks/useVoiceDialer';
 import { ContactAvatar } from './ContactAvatar';
 import { ContactsSourcesModal } from './ContactsSourcesModal';
@@ -113,6 +113,7 @@ export function AuthenticatedWorkspace({
 }: AuthenticatedWorkspaceProps) {
   const isNight = themeMode === 'night';
   const isPortrait = useIsPortrait();
+  const isNativeOrLocalhost = isCapacitorOrLocalhost();
   const [googleContacts, setGoogleContacts] = useState<ContactItem[]>([]);
   const [isLoadingContacts, setIsLoadingContacts] = useState<boolean>(!!accessToken);
   const [contactsError, setContactsError] = useState<string | null>(null);
@@ -463,7 +464,7 @@ export function AuthenticatedWorkspace({
 
   return (
     <div
-      className={`min-h-screen flex flex-col ${isPortrait ? 'pb-20' : 'pb-6'} transition-colors ${
+      className={`min-h-screen safe-area-shell flex flex-col ${isPortrait ? 'pb-24' : 'pb-6'} transition-colors ${
         isNight ? 'bg-slate-950 text-slate-100' : 'bg-[#F6F7F8] text-slate-900'
       }`}
     >
@@ -544,8 +545,16 @@ export function AuthenticatedWorkspace({
           <div className="shrink-0">
             <button
               type="button"
-              onClick={onLogout}
-              className={`px-3.5 py-2 min-h-[44px] text-sm font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+              onClick={() => {
+                if (isNativeOrLocalhost && !user) {
+                  setShowSourcesModal(true);
+                } else {
+                  onLogout();
+                }
+              }}
+              className={`${
+                isPortrait ? 'px-2.5 py-1.5 min-h-[38px] text-xs' : 'px-3.5 py-2 min-h-[44px] text-sm'
+              } font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 ${
                 isNight
                   ? 'text-slate-200 hover:text-white hover:bg-slate-800'
                   : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100'
@@ -651,6 +660,22 @@ export function AuthenticatedWorkspace({
 
             <button
               type="button"
+              onClick={() => {
+                setMobileTab('agenda');
+                window.setTimeout(() => {
+                  document.getElementById('agenda')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 30);
+              }}
+              className={`inline-flex items-center gap-1.5 ${
+                isPortrait ? 'px-2.5 py-1.5 min-h-[40px]' : 'px-3 py-2 min-h-[44px]'
+              } rounded-xl text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0`}
+            >
+              <BookUser className="h-4 w-4 text-slate-600" />
+              <span>Agenda</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenSettings}
               className={`inline-flex items-center gap-1.5 ${
                 isPortrait ? 'px-2.5 py-1.5 min-h-[40px]' : 'px-3 py-2 min-h-[44px]'
@@ -741,13 +766,13 @@ export function AuthenticatedWorkspace({
           {/* LEFT COLUMN: Voice Dialer Console */}
           <section
             id="marcador"
-            className={`${isPortrait ? 'w-full space-y-4' : 'col-span-5 space-y-6'} ${
+            className={`${isPortrait ? 'w-full space-y-3' : 'col-span-5 space-y-6'} ${
               isPortrait && mobileTab === 'recents' ? 'hidden' : 'block'
             }`}
           >
             <div
               className={`border rounded-3xl ${
-                isPortrait ? 'p-4' : 'p-6 sm:p-8'
+                isPortrait ? 'p-3.5' : 'p-6 sm:p-8'
               } flex flex-col items-center text-center transition-colors ${
                 isNight
                   ? 'bg-slate-900 border-slate-700 text-white'
@@ -763,7 +788,7 @@ export function AuthenticatedWorkspace({
               )}
               <h1
                 className={`${
-                  isPortrait ? 'text-xl' : 'text-2xl sm:text-3xl'
+                  isPortrait ? 'text-lg' : 'text-2xl sm:text-3xl'
                 } font-extrabold tracking-tight [text-wrap:balance] ${
                   isNight ? 'text-white' : 'text-slate-900'
                 }`}
@@ -778,7 +803,7 @@ export function AuthenticatedWorkspace({
               </h1>
 
               <p
-                className={`${isPortrait ? 'text-xs mt-1' : 'text-sm sm:text-base mt-1.5'} max-w-xs ${
+                className={`${isPortrait ? 'text-xs mt-0.5' : 'text-sm sm:text-base mt-1.5'} max-w-xs ${
                   isNight ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -796,7 +821,7 @@ export function AuthenticatedWorkspace({
               </p>
 
               {/* Central Giant Tactile Icon Trigger (w-36 h-36 portrait / w-56 h-56 landscape) */}
-              <div className={isPortrait ? 'my-4' : 'my-7'}>
+              <div className={isPortrait ? 'my-2.5' : 'my-7'}>
                 {voicePhase === 'unsupported' || voicePhase === 'permission_denied' ? (
                   <div
                     className={`${
@@ -1537,7 +1562,7 @@ export function AuthenticatedWorkspace({
       {/* Mobile Bottom Tab Bar (solo en vertical móvil) */}
       <nav
         aria-label="Navegación principal"
-        className={`${isPortrait ? 'block' : 'hidden'} fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t transition-colors ${
+        className={`${isPortrait ? 'block' : 'hidden'} safe-area-bottom-nav fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t transition-colors ${
           isNight
             ? 'bg-slate-900/95 border-slate-700'
             : 'bg-white/95 border-slate-200'

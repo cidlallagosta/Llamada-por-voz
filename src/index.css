@@ -21,6 +21,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.safe-area-shell {
+  padding-top: max(28px, env(safe-area-inset-top));
+  padding-bottom: max(36px, env(safe-area-inset-bottom));
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.safe-area-bottom-nav {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
 /* Official Google Sign-In Material Button */
 .gsi-material-button {
   -moz-user-select: none;

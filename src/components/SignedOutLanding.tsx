@@ -21,7 +21,7 @@ export function SignedOutLanding({
   onOpenSavedLocalAgenda,
 }: SignedOutLandingProps) {
   return (
-    <div className="min-h-screen bg-[#F6F7F8] text-slate-900 flex flex-col">
+    <div className="min-h-screen safe-area-shell bg-[#F6F7F8] text-slate-900 flex flex-col">
       <header className="w-full border-b border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2.5 shrink-0">
