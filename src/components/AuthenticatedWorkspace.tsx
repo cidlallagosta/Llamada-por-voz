@@ -8,10 +8,12 @@ import {
   MessageCircle,
   MessageSquare,
   MicOff,
+  Monitor,
   Moon,
   Phone,
   PhoneOutgoing,
   RefreshCw,
+  RotateCw,
   Search,
   Settings,
   Star,
@@ -53,7 +55,8 @@ import {
   shouldAutoDial,
   toggleFavoriteId,
 } from '../utils/voiceMatch';
-import { ThemeMode } from '../services/diagnostics';
+import { ScreenOrientationMode, ThemeMode } from '../services/diagnostics';
+import { useIsPortrait } from '../utils/screenOrientation';
 import { speakSpanish, useVoiceDialer } from '../hooks/useVoiceDialer';
 import { ContactAvatar } from './ContactAvatar';
 import { ContactsSourcesModal } from './ContactsSourcesModal';
@@ -75,6 +78,8 @@ interface AuthenticatedWorkspaceProps {
   onReportError: (message: string, stack?: string, context?: string) => void;
   themeMode: ThemeMode;
   onToggleTheme: () => void;
+  screenMode: ScreenOrientationMode;
+  onToggleScreenMode: () => void;
   onLogout: () => void;
 }
 
@@ -102,9 +107,12 @@ export function AuthenticatedWorkspace({
   onReportError,
   themeMode,
   onToggleTheme,
+  screenMode,
+  onToggleScreenMode,
   onLogout,
 }: AuthenticatedWorkspaceProps) {
   const isNight = themeMode === 'night';
+  const isPortrait = useIsPortrait();
   const [googleContacts, setGoogleContacts] = useState<ContactItem[]>([]);
   const [isLoadingContacts, setIsLoadingContacts] = useState<boolean>(!!accessToken);
   const [contactsError, setContactsError] = useState<string | null>(null);
@@ -455,7 +463,7 @@ export function AuthenticatedWorkspace({
 
   return (
     <div
-      className={`min-h-screen flex flex-col pb-20 lg:pb-6 transition-colors ${
+      className={`min-h-screen flex flex-col ${isPortrait ? 'pb-20' : 'pb-6'} transition-colors ${
         isNight ? 'bg-slate-950 text-slate-100' : 'bg-[#F6F7F8] text-slate-900'
       }`}
     >
@@ -474,21 +482,27 @@ export function AuthenticatedWorkspace({
         WhatsApp
       </a>
 
-      {/* Top Bar Contract: 3 zones separated by gap-8 */}
+      {/* Top Bar Contract: flex-wrap compact layout on portrait so title never truncates */}
       <header
         className={`w-full border-b transition-colors ${
           isNight ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-8">
-          <div className="flex items-center gap-2.5 shrink-0">
+        <div
+          className={`max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between ${
+            isPortrait
+              ? 'flex-wrap gap-2 py-2.5'
+              : 'h-14 sm:h-16 gap-8'
+          }`}
+        >
+          <div className="flex items-center gap-2 shrink-0">
             <img
               src="/pwa-192x192.png"
               alt="Llamada por voz"
-              className="h-9 w-9 rounded-xl object-cover shrink-0 border border-slate-200"
+              className={`${isPortrait ? 'h-8 w-8' : 'h-9 w-9'} rounded-xl object-cover shrink-0 border border-slate-200`}
             />
             <span
-              className={`text-lg font-bold tracking-tight whitespace-nowrap ${
+              className={`${isPortrait ? 'text-base' : 'text-lg'} font-bold tracking-tight whitespace-nowrap ${
                 isNight ? 'text-white' : 'text-slate-900'
               }`}
             >
@@ -544,16 +558,20 @@ export function AuthenticatedWorkspace({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-4 sm:pt-6">
+      <main
+        className={`flex-1 max-w-7xl mx-auto w-full overflow-y-auto ${
+          isPortrait ? 'px-3 pt-3 pb-4' : 'px-4 sm:px-6 pt-4 sm:pt-6'
+        }`}
+      >
         {/* Account & Agenda Sub-toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className={`flex flex-wrap items-center justify-between ${isPortrait ? 'gap-2 mb-3' : 'gap-3 mb-5'}`}>
           <div
-            className={`flex flex-wrap items-center gap-2 text-xs sm:text-sm min-w-0 ${
+            className={`flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-sm min-w-0 ${
               isNight ? 'text-slate-300' : 'text-slate-600'
             }`}
           >
             <span
-              className={`font-medium truncate max-w-[180px] sm:max-w-xs ${
+              className={`font-medium ${isPortrait ? 'max-w-[160px] truncate' : 'truncate max-w-xs'} ${
                 isNight ? 'text-white' : 'text-slate-900'
               }`}
             >
@@ -561,7 +579,7 @@ export function AuthenticatedWorkspace({
             </span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums whitespace-nowrap">
-              {isLoadingContacts ? 'Cargando contactos...' : `${contacts.length} contactos`}
+              {isLoadingContacts ? 'Cargando...' : `${contacts.length} contactos`}
             </span>
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap">
@@ -572,23 +590,56 @@ export function AuthenticatedWorkspace({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setShowSourcesModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
+              className={`inline-flex items-center gap-1.5 ${
+                isPortrait ? 'px-2.5 py-1.5 min-h-[40px]' : 'px-3 py-2 min-h-[44px]'
+              } rounded-xl text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0`}
             >
               <Layers className="h-4 w-4 text-emerald-700" />
-              <span>Agendas y app</span>
+              <span>{isPortrait ? 'App BT' : 'Agendas y app'}</span>
             </button>
 
             <PWAInstallButton variant="secondary" />
 
             <button
               type="button"
+              onClick={onToggleScreenMode}
+              aria-pressed={screenMode === 'auto'}
+              title={
+                screenMode === 'coche'
+                  ? 'Modo Coche (horizontal fijo) — pulsa para rotación automática móvil'
+                  : 'Modo Auto (rotación móvil) — pulsa para bloquear horizontal coche'
+              }
+              className={`inline-flex items-center gap-1.5 ${
+                isPortrait ? 'px-2.5 py-1.5 min-h-[40px]' : 'px-3 py-2 min-h-[44px]'
+              } rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                screenMode === 'coche'
+                  ? isNight
+                    ? 'bg-orange-500/20 text-orange-300 border-orange-400/50 hover:bg-orange-500/30'
+                    : 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100'
+                  : isNight
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-400/50 hover:bg-sky-500/30'
+                  : 'bg-sky-50 text-sky-800 border-sky-300 hover:bg-sky-100'
+              }`}
+            >
+              {screenMode === 'coche' ? (
+                <Monitor className="h-4 w-4" />
+              ) : (
+                <RotateCw className="h-4 w-4" />
+              )}
+              <span>{screenMode === 'coche' ? 'Coche' : 'Auto'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onToggleTheme}
               aria-pressed={isNight}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 ${
+                isPortrait ? 'px-2.5 py-1.5 min-h-[40px]' : 'px-3 py-2 min-h-[44px]'
+              } rounded-xl text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                 isNight
                   ? 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300'
                   : 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
@@ -601,7 +652,9 @@ export function AuthenticatedWorkspace({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className={`inline-flex items-center gap-1.5 ${
+                isPortrait ? 'px-2.5 py-1.5 min-h-[40px]' : 'px-3 py-2 min-h-[44px]'
+              } rounded-xl text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0`}
             >
               <Settings className="h-4 w-4 text-slate-600" />
               <span>Ajustes</span>
@@ -677,29 +730,41 @@ export function AuthenticatedWorkspace({
           </div>
         )}
 
-        {/* Responsive 2-column grid on desktop (lg:), tabbed view on mobile */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Responsive layout: single vertical column on portrait, panoramic 2-column grid on landscape */}
+        <div
+          className={
+            isPortrait
+              ? 'flex flex-col gap-4'
+              : 'grid grid-cols-12 gap-6 items-start'
+          }
+        >
           {/* LEFT COLUMN: Voice Dialer Console */}
           <section
             id="marcador"
-            className={`lg:col-span-5 space-y-6 ${
-              mobileTab !== 'dialer' ? 'hidden lg:block' : 'block'
+            className={`${isPortrait ? 'w-full space-y-4' : 'col-span-5 space-y-6'} ${
+              isPortrait && mobileTab === 'recents' ? 'hidden' : 'block'
             }`}
           >
             <div
-              className={`border rounded-3xl p-6 sm:p-8 flex flex-col items-center text-center transition-colors ${
+              className={`border rounded-3xl ${
+                isPortrait ? 'p-4' : 'p-6 sm:p-8'
+              } flex flex-col items-center text-center transition-colors ${
                 isNight
                   ? 'bg-slate-900 border-slate-700 text-white'
                   : 'bg-white border-slate-200 text-slate-900'
               }`}
             >
-              <img
-                src="/pwa-192x192.png"
-                alt="Llamada por voz"
-                className="h-14 w-14 rounded-2xl object-cover border border-slate-200 shadow-sm mb-3"
-              />
+              {!isPortrait && (
+                <img
+                  src="/pwa-192x192.png"
+                  alt="Llamada por voz"
+                  className="h-14 w-14 rounded-2xl object-cover border border-slate-200 shadow-sm mb-3"
+                />
+              )}
               <h1
-                className={`text-2xl sm:text-3xl font-extrabold tracking-tight [text-wrap:balance] ${
+                className={`${
+                  isPortrait ? 'text-xl' : 'text-2xl sm:text-3xl'
+                } font-extrabold tracking-tight [text-wrap:balance] ${
                   isNight ? 'text-white' : 'text-slate-900'
                 }`}
               >
@@ -713,7 +778,7 @@ export function AuthenticatedWorkspace({
               </h1>
 
               <p
-                className={`text-sm sm:text-base mt-1.5 max-w-xs ${
+                className={`${isPortrait ? 'text-xs mt-1' : 'text-sm sm:text-base mt-1.5'} max-w-xs ${
                   isNight ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -727,13 +792,17 @@ export function AuthenticatedWorkspace({
                   ? 'Activa el permiso del micrófono en tu navegador para dictar nombres.'
                   : contacts.length === 0
                   ? 'Conecta Google Contacts o importa un archivo .vcf para empezar.'
-                  : `Pulsa el botón gigante y di el nombre para usar ${getCallActionLabel(preferredCallApp)}`}
+                  : `Pulsa el botón y di el nombre para usar ${getCallActionLabel(preferredCallApp)}`}
               </p>
 
-              {/* Central Giant Tactile Icon Trigger (>= 80dp) */}
-              <div className="my-7">
+              {/* Central Giant Tactile Icon Trigger (w-36 h-36 portrait / w-56 h-56 landscape) */}
+              <div className={isPortrait ? 'my-4' : 'my-7'}>
                 {voicePhase === 'unsupported' || voicePhase === 'permission_denied' ? (
-                  <div className="h-40 w-40 rounded-full bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500">
+                  <div
+                    className={`${
+                      isPortrait ? 'h-36 w-36' : 'h-56 w-56'
+                    } rounded-full bg-slate-100 border border-slate-200 flex flex-col items-center justify-center text-slate-500`}
+                  >
                     <MicOff className="h-10 w-10 mb-1" />
                     <span className="text-sm font-semibold">Sin micrófono</span>
                   </div>
@@ -742,6 +811,7 @@ export function AuthenticatedWorkspace({
                     isListening={isListening}
                     isSpeechActive={isSpeechActive}
                     isNight={isNight}
+                    isPortrait={isPortrait}
                     disabled={isLoadingContacts || contacts.length === 0}
                     onPress={handleToggleVoice}
                   />
@@ -1107,8 +1177,8 @@ export function AuthenticatedWorkspace({
           </section>
 
           {/* MOBILE-ONLY RECENTS TAB */}
-          {mobileTab === 'recents' && (
-            <section className="lg:hidden bg-white border border-slate-200 rounded-3xl p-5 space-y-4">
+          {isPortrait && mobileTab === 'recents' && (
+            <section className="bg-white border border-slate-200 rounded-3xl p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold text-slate-900">Llamadas recientes</h2>
                 {callHistory.length > 0 && (
@@ -1197,9 +1267,9 @@ export function AuthenticatedWorkspace({
           {/* RIGHT COLUMN: Unified Agenda */}
           <section
             id="agenda"
-            className={`lg:col-span-7 border rounded-3xl p-5 sm:p-6 space-y-5 transition-colors ${
+            className={`${isPortrait ? 'w-full p-4 space-y-4' : 'col-span-7 p-5 sm:p-6 space-y-5'} border rounded-3xl transition-colors ${
               isNight ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
-            } ${mobileTab !== 'agenda' ? 'hidden lg:block' : 'block'}`}
+            } ${isPortrait && mobileTab === 'recents' ? 'hidden' : 'block'}`}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1464,10 +1534,10 @@ export function AuthenticatedWorkspace({
         </div>
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Tab Bar (solo en vertical móvil) */}
       <nav
         aria-label="Navegación principal"
-        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t transition-colors ${
+        className={`${isPortrait ? 'block' : 'hidden'} fixed bottom-0 left-0 right-0 z-40 backdrop-blur-md border-t transition-colors ${
           isNight
             ? 'bg-slate-900/95 border-slate-700'
             : 'bg-white/95 border-slate-200'
@@ -1476,7 +1546,12 @@ export function AuthenticatedWorkspace({
         <div className="grid grid-cols-3 h-16">
           <button
             type="button"
-            onClick={() => setMobileTab('dialer')}
+            onClick={() => {
+              setMobileTab('dialer');
+              window.setTimeout(() => {
+                document.getElementById('marcador')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 30);
+            }}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
               mobileTab === 'dialer'
                 ? isNight
@@ -1492,7 +1567,12 @@ export function AuthenticatedWorkspace({
           </button>
           <button
             type="button"
-            onClick={() => setMobileTab('agenda')}
+            onClick={() => {
+              setMobileTab('agenda');
+              window.setTimeout(() => {
+                document.getElementById('agenda')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 30);
+            }}
             className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
               mobileTab === 'agenda'
                 ? isNight

@@ -5,6 +5,7 @@ interface VoiceIconButtonProps {
   isSpeechActive: boolean;
   disabled?: boolean;
   isNight?: boolean;
+  isPortrait?: boolean;
   onPress: () => void;
 }
 
@@ -13,6 +14,7 @@ export function VoiceIconButton({
   isSpeechActive,
   disabled = false,
   isNight = false,
+  isPortrait = false,
   onPress,
 }: VoiceIconButtonProps) {
   return (
@@ -42,7 +44,9 @@ export function VoiceIconButton({
         disabled={disabled}
         aria-label={isListening ? 'Detener escucha por voz' : 'Pulsar icono gigante para hablar y llamar'}
         aria-pressed={isListening}
-        className={`relative z-10 flex h-40 w-40 sm:h-44 sm:w-44 lg:h-48 lg:w-48 flex-col items-center justify-center rounded-full shadow-xl transition-all duration-150 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-emerald-400 active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed ${
+        className={`relative z-10 flex flex-col items-center justify-center rounded-full shadow-xl transition-all duration-150 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-emerald-400 active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed ${
+          isPortrait ? 'h-36 w-36' : 'h-56 w-56'
+        } ${
           isListening
             ? isNight
               ? 'bg-red-600 text-white shadow-red-950/60 ring-4 ring-red-400/60'
@@ -54,22 +58,22 @@ export function VoiceIconButton({
       >
         {isListening ? (
           <>
-            <Square className="h-11 w-11 fill-current mb-2" />
-            <span className="text-lg font-extrabold tracking-tight whitespace-nowrap">
+            <Square className={`${isPortrait ? 'h-9 w-9 mb-1.5' : 'h-12 w-12 mb-2'} fill-current`} />
+            <span className={`${isPortrait ? 'text-base' : 'text-xl'} font-extrabold tracking-tight whitespace-nowrap`}>
               Detener
             </span>
           </>
         ) : (
           <>
-            <div className="relative flex items-center justify-center mb-2">
-              <Phone className="h-14 w-14 stroke-[2.4]" />
+            <div className={`relative flex items-center justify-center ${isPortrait ? 'mb-1.5' : 'mb-2'}`}>
+              <Phone className={`${isPortrait ? 'h-11 w-11' : 'h-16 w-16'} stroke-[2.4]`} />
               <Mic
-                className={`h-6 w-6 absolute -top-1.5 -right-4 stroke-[2.8] ${
+                className={`${isPortrait ? 'h-5 w-5 -top-1 -right-3' : 'h-7 w-7 -top-2 -right-4'} absolute stroke-[2.8] ${
                   isNight ? 'text-slate-950' : 'text-emerald-100'
                 }`}
               />
             </div>
-            <span className="text-lg font-extrabold tracking-tight whitespace-nowrap">
+            <span className={`${isPortrait ? 'text-base' : 'text-xl'} font-extrabold tracking-tight whitespace-nowrap`}>
               Hablar
             </span>
           </>

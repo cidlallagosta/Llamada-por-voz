@@ -6,6 +6,7 @@ const ERROR_LOGS_KEY = 'llamada_por_voz_error_logs_v1';
 const MAX_LOGS = 50;
 
 export type ThemeMode = 'day' | 'night';
+export type ScreenOrientationMode = 'coche' | 'auto';
 
 export interface AppSettings {
   autoCheckUpdates: boolean;
@@ -14,6 +15,7 @@ export interface AppSettings {
   githubRepo: string; // e.g. "cidlallagosta/Llamada-por-voz" (validated, never contains secrets/tokens)
   lastUpdateCheckAt: number | null;
   themeMode: ThemeMode;
+  screenMode: ScreenOrientationMode;
 }
 
 export interface DiagnosticErrorLog {
@@ -35,6 +37,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   githubRepo: DEFAULT_GITHUB_REPO,
   lastUpdateCheckAt: null,
   themeMode: 'day',
+  screenMode: 'coche',
 };
 
 export function loadAppSettings(): AppSettings {
@@ -62,6 +65,7 @@ export function loadAppSettings(): AppSettings {
       lastUpdateCheckAt:
         typeof parsed.lastUpdateCheckAt === 'number' ? parsed.lastUpdateCheckAt : null,
       themeMode: parsed.themeMode === 'night' ? 'night' : 'day',
+      screenMode: parsed.screenMode === 'auto' ? 'auto' : 'coche',
     };
   } catch {
     return DEFAULT_SETTINGS;

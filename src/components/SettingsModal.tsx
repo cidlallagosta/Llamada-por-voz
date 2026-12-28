@@ -6,7 +6,9 @@ import {
   Download,
   ExternalLink,
   MessageSquarePlus,
+  Monitor,
   RefreshCw,
+  RotateCw,
   Send,
   Trash2,
   X,
@@ -32,8 +34,10 @@ import {
   normalizeGithubRepo,
   recordErrorLog,
   saveAppSettings,
+  ScreenOrientationMode,
   sendAutoFixReportToServer,
 } from '../services/diagnostics';
+import { applyScreenOrientation } from '../utils/screenOrientation';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -241,6 +245,66 @@ export function SettingsModal({
           <p className="text-[11px] text-slate-500 text-center">
             Recopila automáticamente versión, modelo de dispositivo y últimos errores internos (sin servidores externos).
           </p>
+        </section>
+
+        {/* Screen Orientation Mode Section */}
+        <section className="space-y-3 border-t border-slate-100 pt-5">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">
+              Modo de pantalla y orientación
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Elige horizontal fijo para la pantalla del coche o rotación automática para móvil.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {(
+              [
+                {
+                  id: 'coche' as ScreenOrientationMode,
+                  label: 'Coche',
+                  desc: 'Horizontal fijo (1280×720)',
+                  Icon: Monitor,
+                },
+                {
+                  id: 'auto' as ScreenOrientationMode,
+                  label: 'Auto',
+                  desc: 'Rotación automática móvil',
+                  Icon: RotateCw,
+                },
+              ]
+            ).map(({ id, label, desc, Icon }) => {
+              const active = settings.screenMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    updateSetting('screenMode', id);
+                    void applyScreenOrientation(id);
+                  }}
+                  className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left transition-colors min-h-[56px] ${
+                    active
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-950'
+                      : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      active ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold leading-tight">{label}</p>
+                    <p className="text-[11px] text-slate-500 leading-tight mt-0.5">{desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         {/* Updates Section */}

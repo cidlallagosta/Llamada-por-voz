@@ -30,8 +30,10 @@ import {
   loadAppSettings,
   recordErrorLog,
   saveAppSettings,
+  ScreenOrientationMode,
   ThemeMode,
 } from './services/diagnostics';
+import { applyScreenOrientation } from './utils/screenOrientation';
 import { CallAppTarget, ContactItem } from './types/contacts';
 import { SignedOutLanding } from './components/SignedOutLanding';
 import { AuthenticatedWorkspace } from './components/AuthenticatedWorkspace';
@@ -57,6 +59,9 @@ export default function App() {
   const [autoReportNotice, setAutoReportNotice] = useState<string | null>(null);
   const [availableRelease, setAvailableRelease] = useState<GithubReleaseInfo | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadAppSettings().themeMode);
+  const [screenMode, setScreenMode] = useState<ScreenOrientationMode>(
+    () => loadAppSettings().screenMode
+  );
 
   const handleToggleTheme = useCallback(() => {
     setThemeMode((prev) => {
@@ -66,6 +71,20 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleToggleScreenMode = useCallback(() => {
+    setScreenMode((prev) => {
+      const next: ScreenOrientationMode = prev === 'coche' ? 'auto' : 'coche';
+      const current = loadAppSettings();
+      saveAppSettings({ ...current, screenMode: next });
+      void applyScreenOrientation(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    void applyScreenOrientation(screenMode);
+  }, [screenMode]);
 
   const captureError = useCallback(
     (
@@ -324,6 +343,10 @@ export default function App() {
         <SettingsModal
           isOpen={showSettingsModal}
           onClose={() => setShowSettingsModal(false)}
+          onSettingsChanged={(next) => {
+            setThemeMode(next.themeMode);
+            setScreenMode(next.screenMode);
+          }}
         />
         {autoReportToast}
         <OfflineIndicator />
@@ -348,12 +371,17 @@ export default function App() {
         onReportError={(msg, stack, context) => captureError('api', msg, stack, context)}
         themeMode={themeMode}
         onToggleTheme={handleToggleTheme}
+        screenMode={screenMode}
+        onToggleScreenMode={handleToggleScreenMode}
         onLogout={handleLogout}
       />
       <SettingsModal
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
-        onSettingsChanged={(next) => setThemeMode(next.themeMode)}
+        onSettingsChanged={(next) => {
+          setThemeMode(next.themeMode);
+          setScreenMode(next.screenMode);
+        }}
       />
       {autoReportToast}
       {releaseToast}
