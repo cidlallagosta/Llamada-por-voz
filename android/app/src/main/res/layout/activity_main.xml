@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/canvas_bg"
+    android:background="@color/canvas_bg">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="12dp">
+    android:padding="10dp">
 
     <!-- Barra Superior Táctil -->
     <LinearLayout
@@ -94,23 +98,25 @@
         android:background="@drawable/bg_card_panel"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="10dp">
 
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="2"
             android:text="Listo para llamar por voz"
             android:textColor="@color/slate_600"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:id="@+id/btnVoice"
-            android:layout_width="180dp"
-            android:layout_height="180dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="148dp"
+            android:layout_height="148dp"
+            android:layout_marginTop="6dp"
             android:background="@drawable/bg_voice_button"
             android:clickable="true"
             android:contentDescription="Pulsar para hablar y llamar"
@@ -120,8 +126,8 @@
 
             <ImageView
                 android:id="@+id/ivVoiceIcon"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_mic_large" />
 
@@ -132,7 +138,7 @@
                 android:layout_marginTop="2dp"
                 android:text="HABLAR"
                 android:textColor="#FFFFFF"
-                android:textSize="22sp"
+                android:textSize="19sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -140,11 +146,13 @@
             android:id="@+id/tvTranscript"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="1"
             android:text=""
             android:textColor="@color/slate_900"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
         <TextView
@@ -161,13 +169,13 @@
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnCancelCall"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
             android:background="@drawable/bg_delete_action"
             android:text="CANCELAR LLAMADA"
             android:textAllCaps="false"
             android:textColor="@color/danger_red"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold"
             android:visibility="gone" />
     </LinearLayout>
@@ -175,15 +183,15 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:layout_weight="1"
         android:background="@drawable/bg_card_panel"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="10dp">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="50dp"
+            android:layout_height="46dp"
             android:orientation="horizontal">
 
             <androidx.appcompat.widget.AppCompatButton
@@ -549,3 +557,6 @@
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
+
+    <include layout="@layout/view_ota_bubble" />
+</FrameLayout>

@@ -9,16 +9,20 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -37,15 +41,21 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ListView
+import android.widget.ProgressBar
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -129,6 +139,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etSearch: EditText
     private lateinit var lvContacts: ListView
 
+    // OTA floating bubble views
+    private lateinit var otaBubbleContainer: View
+    private lateinit var otaBubbleClickArea: View
+    private lateinit var tvOtaMessage: TextView
+    private lateinit var btnOtaClose: ImageButton
+    private lateinit var otaProgressRow: View
+    private lateinit var pbOtaProgress: ProgressBar
+    private lateinit var tvOtaPercent: TextView
+
     private val allContacts = mutableListOf<PhoneContact>()
     private val visibleContacts = mutableListOf<PhoneContact>()
     private lateinit var adapter: ContactCardAdapter
@@ -136,6 +155,22 @@ class MainActivity : AppCompatActivity() {
     private var selectedCallMode = CALL_MODE_DIRECT
     private var showingContactsMode = false
     private val dialedNumber = StringBuilder()
+
+    private var lastOrientation: Int = Configuration.ORIENTATION_UNDEFINED
+    private var activeSettingsDialog: AlertDialog? = null
+
+    // OTA updater state (preserved across live orientation/mode changes)
+    private var lastAutoUpdateCheckMs: Long = 0L
+    private var availableReleaseTag: String? = null
+    private var availableApkUrl: String? = null
+    private var availableHtmlUrl: String? = null
+    private var otaDismissedForTag: String? = null
+    private var otaDownloading: Boolean = false
+    private var otaProgressPercent: Int = 0
+    private var otaProgressIndeterminate: Boolean = false
+    private var otaProgressLabel: String = "0%"
+    private var otaMessageText: String = ""
+    private var pendingInstallApk: File? = null
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -185,6 +220,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val unknownSourcesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apk = pendingInstallApk
+        if (apk != null && apk.exists()) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
+                launchApkInstaller(apk)
+            } else {
+                otaMessageText = "Autoriza instalar apps desconocidas — Pulsa para continuar"
+                syncOtaBubbleUi()
+                Toast.makeText(
+                    this,
+                    "Permite 'Instalar apps desconocidas' para completar la actualización.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -216,7 +270,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         applySavedNightMode()
+        applyDisplayModeOrientation(getDisplayMode())
         super.onCreate(savedInstanceState)
+        lastOrientation = resources.configuration.orientation
         setContentView(R.layout.activity_main)
 
         installCrashCollector()
@@ -229,6 +285,72 @@ class MainActivity : AppCompatActivity() {
         }
         registerReceiver(accScreenReceiver, filter)
 
+        bindAndConfigureViews(
+            preservedSearch = "",
+            preservedStatus = "Listo para llamar por voz",
+            preservedTranscript = ""
+        )
+
+        if (isVoiceCommandIntent(intent)) {
+            pendingVoiceTrigger = true
+        }
+
+        ensurePermissionsAndStart()
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_AUTO_UPDATES, true)) {
+            checkGithubReleasesUpdate(silentIfUpToDate = true)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val apk = pendingInstallApk
+        if (apk != null && apk.exists() &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.canRequestPackageInstalls() &&
+            otaMessageText.startsWith("Autoriza")
+        ) {
+            launchApkInstaller(apk)
+        }
+
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_AUTO_UPDATES, true) && !otaDownloading) {
+            val now = System.currentTimeMillis()
+            if (now - lastAutoUpdateCheckMs >= AUTO_UPDATE_THROTTLE_MS) {
+                checkGithubReleasesUpdate(silentIfUpToDate = true)
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation != lastOrientation) {
+            lastOrientation = newConfig.orientation
+            val savedSearch = if (::etSearch.isInitialized) etSearch.text?.toString().orEmpty() else ""
+            val savedStatus = if (::tvStatus.isInitialized) tvStatus.text?.toString().orEmpty() else "Listo para llamar por voz"
+            val savedTranscript = if (::tvTranscript.isInitialized) tvTranscript.text?.toString().orEmpty() else ""
+            val wasCancelVisible = ::btnCancelCall.isInitialized && btnCancelCall.visibility == View.VISIBLE
+
+            activeSettingsDialog?.dismiss()
+            activeSettingsDialog = null
+
+            setContentView(R.layout.activity_main)
+            bindAndConfigureViews(
+                preservedSearch = savedSearch,
+                preservedStatus = savedStatus,
+                preservedTranscript = savedTranscript
+            )
+            btnCancelCall.visibility = if (wasCancelVisible) View.VISIBLE else View.GONE
+            setVoiceButtonListeningState(isListening)
+        }
+    }
+
+    private fun bindAndConfigureViews(
+        preservedSearch: String,
+        preservedStatus: String,
+        preservedTranscript: String
+    ) {
         tvStatus = findViewById(R.id.tvStatus)
         tvTranscript = findViewById(R.id.tvTranscript)
         tvVoiceHint = findViewById(R.id.tvVoiceHint)
@@ -251,15 +373,48 @@ class MainActivity : AppCompatActivity() {
         etSearch = findViewById(R.id.etSearch)
         lvContacts = findViewById(R.id.lvContacts)
 
+        otaBubbleContainer = findViewById(R.id.otaBubbleContainer)
+        otaBubbleClickArea = findViewById(R.id.otaBubbleClickArea)
+        tvOtaMessage = findViewById(R.id.tvOtaMessage)
+        btnOtaClose = findViewById(R.id.btnOtaClose)
+        otaProgressRow = findViewById(R.id.otaProgressRow)
+        pbOtaProgress = findViewById(R.id.pbOtaProgress)
+        tvOtaPercent = findViewById(R.id.tvOtaPercent)
+
+        otaBubbleClickArea.setOnClickListener {
+            onOtaBubbleClicked()
+        }
+        btnOtaClose.setOnClickListener {
+            if (!otaDownloading) {
+                otaDismissedForTag = availableReleaseTag
+                otaBubbleContainer.visibility = View.GONE
+            } else {
+                Toast.makeText(this, "Descarga en curso...", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        tvStatus.text = preservedStatus
+        tvTranscript.text = preservedTranscript
+        tvDialDisplay.text = dialedNumber.toString()
+
         updateThemeButtonLabel()
         syncCallModeSelectionUi()
         updateVoiceAvailabilityHint()
-        updateRightPanelVisibility()
 
         adapter = ContactCardAdapter(this, visibleContacts) { contact ->
             confirmAndPlaceCall(contact, speakConfirmation = false)
         }
         lvContacts.adapter = adapter
+
+        if (preservedSearch.isNotEmpty()) {
+            etSearch.setText(preservedSearch)
+            etSearch.setSelection(preservedSearch.length)
+            btnClearSearch.visibility = View.VISIBLE
+        } else {
+            btnClearSearch.visibility = View.GONE
+        }
+        updateRightPanelVisibility()
+        syncOtaBubbleUi()
 
         btnPickCallApp.setOnClickListener {
             showDialerPickerDialog()
@@ -343,17 +498,6 @@ class MainActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
-
-        if (isVoiceCommandIntent(intent)) {
-            pendingVoiceTrigger = true
-        }
-
-        ensurePermissionsAndStart()
-
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_AUTO_UPDATES, true)) {
-            checkGithubReleasesUpdate(silentIfUpToDate = true)
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -378,6 +522,19 @@ class MainActivity : AppCompatActivity() {
         val action = intent?.action ?: return false
         return action == Intent.ACTION_VOICE_COMMAND ||
             action == "android.speech.action.WEB_SEARCH"
+    }
+
+    private fun getDisplayMode(): String {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_DISPLAY_MODE, MODE_CAR) ?: MODE_CAR
+    }
+
+    private fun applyDisplayModeOrientation(mode: String) {
+        requestedOrientation = if (mode == MODE_PHONE) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
     }
 
     private fun applySavedNightMode() {
@@ -1293,14 +1450,278 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatTagForDisplay(tag: String): String {
+        val trimmed = tag.trim()
+        return if (trimmed.startsWith("v", ignoreCase = true)) trimmed else "v$trimmed"
+    }
+
+    private fun syncOtaBubbleUi() {
+        if (!::otaBubbleContainer.isInitialized) return
+        val tag = availableReleaseTag
+        val shouldShow = !tag.isNullOrBlank() &&
+            (otaDownloading || pendingInstallApk != null || otaDismissedForTag != tag)
+
+        if (!shouldShow) {
+            otaBubbleContainer.visibility = View.GONE
+            return
+        }
+
+        otaBubbleContainer.visibility = View.VISIBLE
+        tvOtaMessage.text = otaMessageText.ifBlank {
+            "Nueva actualización disponible (${formatTagForDisplay(tag!!)}) — Pulsa para descargar e instalar"
+        }
+
+        if (otaDownloading || otaProgressPercent > 0) {
+            otaProgressRow.visibility = View.VISIBLE
+            pbOtaProgress.isIndeterminate = otaProgressIndeterminate
+            if (!otaProgressIndeterminate) {
+                pbOtaProgress.progress = otaProgressPercent.coerceIn(0, 100)
+            }
+            tvOtaPercent.text = otaProgressLabel
+        } else {
+            otaProgressRow.visibility = View.GONE
+        }
+        btnOtaClose.visibility = if (otaDownloading) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun onOtaBubbleClicked() {
+        if (otaDownloading) return
+
+        val readyApk = pendingInstallApk
+        if (readyApk != null && readyApk.exists()) {
+            installDownloadedApk(readyApk)
+            return
+        }
+
+        val apkUrl = availableApkUrl
+        val tag = availableReleaseTag.orEmpty()
+        if (!apkUrl.isNullOrBlank() && apkUrl.startsWith("https://")) {
+            startApkDownloadAndInstall(apkUrl, tag)
+            return
+        }
+
+        val htmlUrl = availableHtmlUrl
+        if (!htmlUrl.isNullOrBlank() && htmlUrl.startsWith("https://")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
+            } catch (e: Exception) {
+                appendInternalLog("No se pudo abrir página de release: ${e.message}")
+            }
+        } else {
+            Toast.makeText(this, "No se encontró archivo .apk en la release.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openHttpsFollowingRedirects(initialUrl: String): HttpURLConnection {
+        var currentUrl = initialUrl
+        var redirects = 0
+        while (redirects <= 5) {
+            require(currentUrl.startsWith("https://")) { "Solo se permiten descargas HTTPS" }
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 15000
+                readTimeout = 30000
+                setRequestProperty("User-Agent", "Llamada-por-voz-OTA")
+                setRequestProperty("Accept", "application/octet-stream, */*")
+            }
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw IllegalStateException("Redirección sin destino (HTTP $code)")
+                }
+                val resolved = URL(URL(currentUrl), location).toString()
+                require(resolved.startsWith("https://")) { "Redirección insegura bloqueada" }
+                currentUrl = resolved
+                redirects++
+            } else {
+                return conn
+            }
+        }
+        throw IllegalStateException("Demasiadas redirecciones al descargar APK")
+    }
+
+    private fun startApkDownloadAndInstall(apkUrl: String, tag: String) {
+        val displayTag = formatTagForDisplay(tag)
+        otaDownloading = true
+        otaProgressPercent = 0
+        otaProgressIndeterminate = true
+        otaProgressLabel = "..."
+        otaMessageText = "Descargando actualización ($displayTag)..."
+        syncOtaBubbleUi()
+
+        ioExecutor.execute {
+            val baseDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir
+            if (!baseDir.exists()) {
+                baseDir.mkdirs()
+            }
+            val partFile = File(baseDir, "llamada-por-voz-update.apk.part")
+            val apkFile = File(baseDir, "llamada-por-voz-update.apk")
+            var conn: HttpURLConnection? = null
+            try {
+                if (partFile.exists()) partFile.delete()
+                conn = openHttpsFollowingRedirects(apkUrl)
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw IllegalStateException("HTTP $code")
+                }
+
+                val totalBytes = conn.contentLengthLong
+                var downloaded = 0L
+                var lastUiUpdateMs = 0L
+                var lastPercent = -1
+
+                conn.inputStream.use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+
+                            val now = System.currentTimeMillis()
+                            if (totalBytes > 0L) {
+                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct != lastPercent && (pct - lastPercent >= 2 || now - lastUiUpdateMs >= 180L || pct == 100)) {
+                                    lastPercent = pct
+                                    lastUiUpdateMs = now
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            otaProgressIndeterminate = false
+                                            otaProgressPercent = pct
+                                            otaProgressLabel = "$pct%"
+                                            syncOtaBubbleUi()
+                                        }
+                                    }
+                                }
+                            } else if (now - lastUiUpdateMs >= 250L) {
+                                lastUiUpdateMs = now
+                                val kb = downloaded / 1024L
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        otaProgressIndeterminate = true
+                                        otaProgressLabel = if (kb >= 1024) {
+                                            String.format(Locale.US, "%.1fMB", kb / 1024.0)
+                                        } else {
+                                            "${kb}KB"
+                                        }
+                                        syncOtaBubbleUi()
+                                    }
+                                }
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+
+                if (apkFile.exists()) apkFile.delete()
+                if (!partFile.renameTo(apkFile)) {
+                    partFile.copyTo(apkFile, overwrite = true)
+                    partFile.delete()
+                }
+
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    otaDownloading = false
+                    otaProgressIndeterminate = false
+                    otaProgressPercent = 100
+                    otaProgressLabel = "100%"
+                    otaMessageText = "Descarga completa ($displayTag) — Abriendo instalador..."
+                    pendingInstallApk = apkFile
+                    syncOtaBubbleUi()
+                    installDownloadedApk(apkFile)
+                }
+            } catch (e: Exception) {
+                if (partFile.exists()) partFile.delete()
+                appendInternalLog("Error descargando APK OTA: ${e.message}")
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    otaDownloading = false
+                    otaProgressPercent = 0
+                    otaProgressIndeterminate = false
+                    otaProgressLabel = "0%"
+                    otaMessageText = "Error al descargar ($displayTag) — Pulsa para reintentar"
+                    syncOtaBubbleUi()
+                    Toast.makeText(
+                        this,
+                        "No se pudo descargar la actualización. Pulsa la burbuja para reintentar.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                conn?.disconnect()
+            }
+        }
+    }
+
+    private fun installDownloadedApk(apkFile: File) {
+        if (!apkFile.exists() || apkFile.length() == 0L) {
+            pendingInstallApk = null
+            Toast.makeText(this, "El archivo APK no es válido.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = apkFile
+            otaMessageText = "Autoriza instalar apps desconocidas — Pulsa para continuar"
+            syncOtaBubbleUi()
+            try {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+                unknownSourcesLauncher.launch(permIntent)
+            } catch (e: Exception) {
+                appendInternalLog("Error abriendo ajuste de orígenes desconocidos: ${e.message}")
+                Toast.makeText(
+                    this,
+                    "Activa 'Instalar apps desconocidas' en Ajustes del sistema para instalar.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return
+        }
+
+        launchApkInstaller(apkFile)
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        try {
+            val apkUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(installIntent)
+            otaMessageText = "Instalador abierto — Pulsa para reabrir si lo cerraste"
+            syncOtaBubbleUi()
+        } catch (e: Exception) {
+            appendInternalLog("Error lanzando instalador FileProvider: ${e.message}")
+            Toast.makeText(
+                this,
+                "No se pudo abrir el instalador de APK en este dispositivo.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun checkGithubReleasesUpdate(silentIfUpToDate: Boolean = false) {
+        lastAutoUpdateCheckMs = System.currentTimeMillis()
         if (!silentIfUpToDate) {
-            Toast.makeText(this, "Comprobando GitHub Releases...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Buscando actualizaciones...", Toast.LENGTH_SHORT).show()
         }
         ioExecutor.execute {
+            var conn: HttpURLConnection? = null
             try {
                 val url = URL("https://api.github.com/repos/$GITHUB_REPO/releases/latest")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
+                conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 8000
@@ -1328,26 +1749,53 @@ class MainActivity : AppCompatActivity() {
 
                 val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
                 val json = JSONObject(body)
-                val tag = json.optString("tag_name", "")
-                val htmlUrl = json.optString("html_url", "")
-                val current = getAppVersionName()
-                val hasNewer = isNewerTag(tag, current)
-
-                if (silentIfUpToDate && !hasNewer) {
-                    return@execute
+                val tag = json.optString("tag_name", "").trim()
+                val htmlUrl = json.optString("html_url", "").trim()
+                val assets = json.optJSONArray("assets")
+                var apkUrl = ""
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name", "")
+                        val downloadUrl = asset.optString("browser_download_url", "")
+                        if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.startsWith("https://")) {
+                            apkUrl = downloadUrl
+                            break
+                        }
+                    }
                 }
 
+                val current = getAppVersionName()
+                val hasNewer = tag.isNotEmpty() && isNewerTag(tag, current)
+
                 runOnUiThread {
-                    AlertDialog.Builder(this)
-                        .setTitle(if (hasNewer) "Nueva versión disponible" else "Actualizaciones GitHub")
-                        .setMessage("Versión actual: $current\nÚltima publicada: $tag")
-                        .setPositiveButton("Abrir en GitHub") { _, _ ->
-                            if (htmlUrl.startsWith("https://")) {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)))
-                            }
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (hasNewer) {
+                        availableReleaseTag = tag
+                        availableApkUrl = apkUrl.ifBlank { null }
+                        availableHtmlUrl = htmlUrl.ifBlank { null }
+                        if (!silentIfUpToDate) {
+                            otaDismissedForTag = null
                         }
-                        .setNegativeButton("Cerrar", null)
-                        .show()
+                        if (!otaDownloading && pendingInstallApk == null) {
+                            val displayTag = formatTagForDisplay(tag)
+                            otaMessageText = "Nueva actualización disponible ($displayTag) — Pulsa para descargar e instalar"
+                        }
+                        syncOtaBubbleUi()
+                        if (!silentIfUpToDate) {
+                            Toast.makeText(
+                                this,
+                                "Nueva versión encontrada: ${formatTagForDisplay(tag)}. Pulsa la burbuja inferior.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    } else if (!silentIfUpToDate) {
+                        Toast.makeText(
+                            this,
+                            "Ya tienes la última versión (v$current).",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             } catch (e: Exception) {
                 appendInternalLog("Error comprobando Releases: ${e.message}")
@@ -1356,6 +1804,8 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Sin conexión para comprobar actualizaciones.", Toast.LENGTH_SHORT).show()
                     }
                 }
+            } finally {
+                conn?.disconnect()
             }
         }
     }
@@ -1379,41 +1829,71 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSettingsDialog() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val items = arrayOf(
-            "Recibir avisos de actualización",
-            "Recopilar errores y fallos"
-        )
-        val checked = booleanArrayOf(
-            prefs.getBoolean(KEY_AUTO_UPDATES, true),
-            prefs.getBoolean(KEY_COLLECT_ERRORS, true)
-        )
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_settings, null)
 
-        AlertDialog.Builder(this)
-            .setTitle("Ajustes · v${getAppVersionName()}")
-            .setMultiChoiceItems(items, checked) { _, which, isChecked ->
-                checked[which] = isChecked
+        val tvVersion = view.findViewById<TextView>(R.id.tvSettingsVersion)
+        val swAutoUpdates = view.findViewById<SwitchCompat>(R.id.swAutoUpdates)
+        val btnCheckNow = view.findViewById<Button>(R.id.btnCheckUpdatesNow)
+        val rgDisplayMode = view.findViewById<RadioGroup>(R.id.rgDisplayMode)
+        val swCollectErrors = view.findViewById<SwitchCompat>(R.id.swCollectErrors)
+        val btnReportIssue = view.findViewById<Button>(R.id.btnReportIssue)
+
+        tvVersion.text = "Versión instalada: v${getAppVersionName()}"
+        swAutoUpdates.isChecked = prefs.getBoolean(KEY_AUTO_UPDATES, true)
+        swCollectErrors.isChecked = prefs.getBoolean(KEY_COLLECT_ERRORS, true)
+
+        val currentMode = getDisplayMode()
+        rgDisplayMode.check(if (currentMode == MODE_PHONE) R.id.rbModePhone else R.id.rbModeCar)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Ajustes")
+            .setView(view)
+            .setNegativeButton("Cerrar", null)
+            .create()
+
+        swAutoUpdates.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(KEY_AUTO_UPDATES, isChecked).apply()
+        }
+
+        swCollectErrors.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(KEY_COLLECT_ERRORS, isChecked).apply()
+        }
+
+        btnCheckNow.setOnClickListener {
+            dialog.dismiss()
+            checkGithubReleasesUpdate(silentIfUpToDate = false)
+        }
+
+        rgDisplayMode.setOnCheckedChangeListener { _, checkedId ->
+            val newMode = if (checkedId == R.id.rbModePhone) MODE_PHONE else MODE_CAR
+            if (newMode != getDisplayMode()) {
+                prefs.edit().putString(KEY_DISPLAY_MODE, newMode).apply()
+                applyDisplayModeOrientation(newMode)
+                dialog.dismiss()
+                Toast.makeText(
+                    this,
+                    if (newMode == MODE_PHONE) {
+                        "Modo Terminal Android (Móvil) activado"
+                    } else {
+                        "Modo Coche (horizontal 1280×720) activado"
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
             }
-            .setPositiveButton("Buscar Release") { _, _ ->
-                prefs.edit()
-                    .putBoolean(KEY_AUTO_UPDATES, checked[0])
-                    .putBoolean(KEY_COLLECT_ERRORS, checked[1])
-                    .apply()
-                checkGithubReleasesUpdate()
+        }
+
+        btnReportIssue.setOnClickListener {
+            dialog.dismiss()
+            showFeedbackDialog()
+        }
+
+        dialog.setOnDismissListener {
+            if (activeSettingsDialog === dialog) {
+                activeSettingsDialog = null
             }
-            .setNeutralButton("Reportar fallo o mejora") { _, _ ->
-                prefs.edit()
-                    .putBoolean(KEY_AUTO_UPDATES, checked[0])
-                    .putBoolean(KEY_COLLECT_ERRORS, checked[1])
-                    .apply()
-                showFeedbackDialog()
-            }
-            .setNegativeButton("Cerrar") { _, _ ->
-                prefs.edit()
-                    .putBoolean(KEY_AUTO_UPDATES, checked[0])
-                    .putBoolean(KEY_COLLECT_ERRORS, checked[1])
-                    .apply()
-            }
-            .show()
+        }
+        activeSettingsDialog = dialog
+        dialog.show()
     }
 
     private fun showFeedbackDialog() {
@@ -1519,6 +1999,10 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_COLLECT_ERRORS = "collect_errors"
         private const val KEY_LAST_ERROR = "last_error_report"
         private const val KEY_NIGHT_MODE = "night_mode_v2"
+        private const val KEY_DISPLAY_MODE = "display_mode"
+        private const val MODE_CAR = "car"
+        private const val MODE_PHONE = "phone"
+        private const val AUTO_UPDATE_THROTTLE_MS = 15L * 60L * 1000L
         private const val KEY_PREFERRED_DIALER_PKG = "preferred_dialer_pkg"
         private const val DIALER_AUTO = "auto"
         private const val DIALER_CHOOSER = "chooser"

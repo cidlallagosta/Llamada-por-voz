@@ -28,9 +28,13 @@ import icSearchXml from '../../android/app/src/main/res/drawable/ic_search.xml?r
 import icCloseXml from '../../android/app/src/main/res/drawable/ic_close.xml?raw';
 import icPhoneCallXml from '../../android/app/src/main/res/drawable/ic_phone_call.xml?raw';
 import icBackspaceXml from '../../android/app/src/main/res/drawable/ic_backspace.xml?raw';
+import otaBubbleBgXml from '../../android/app/src/main/res/drawable/bg_ota_bubble.xml?raw';
+import filePathsXml from '../../android/app/src/main/res/xml/file_paths.xml?raw';
 import activityMainXml from '../../android/app/src/main/res/layout/activity_main.xml?raw';
 import activityMainLandXml from '../../android/app/src/main/res/layout-land/activity_main.xml?raw';
 import itemContactCardXml from '../../android/app/src/main/res/layout/item_contact_card.xml?raw';
+import viewOtaBubbleXml from '../../android/app/src/main/res/layout/view_ota_bubble.xml?raw';
+import dialogSettingsXml from '../../android/app/src/main/res/layout/dialog_settings.xml?raw';
 import mainActivityKt from '../../android/app/src/main/java/com/vozagenda/app/MainActivity.kt?raw';
 
 interface ZipEntryInput {
@@ -165,9 +169,13 @@ export async function downloadAndroidProjectZip(): Promise<void> {
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_close.xml', content: icCloseXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_phone_call.xml', content: icPhoneCallXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_backspace.xml', content: icBackspaceXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_ota_bubble.xml', content: otaBubbleBgXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/xml/file_paths.xml', content: filePathsXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/activity_main.xml', content: activityMainXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout-land/activity_main.xml', content: activityMainLandXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/item_contact_card.xml', content: itemContactCardXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/view_ota_bubble.xml', content: viewOtaBubbleXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/dialog_settings.xml', content: dialogSettingsXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/java/com/vozagenda/app/MainActivity.kt', content: mainActivityKt },
   ];
 
