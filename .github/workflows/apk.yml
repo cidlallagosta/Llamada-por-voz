@@ -13,33 +13,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configurar Node.js (si aplica)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Configurar Java 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Procesar Icono de App (100% tamaño y todas las densidades)
+      - name: Compilar Web si existe package.json
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
-          if [ -f "app/src/main/res/drawable/app_icon.png" ]; then
-            convert app/src/main/res/drawable/app_icon.png -trim +repage /tmp/icon_clean.png
-            rm -rf app/src/main/res/mipmap-anydpi-v26
-            for dir in app/src/main/res/mipmap-*; do
-              if [ -d "$dir" ]; then
-                rm -f "$dir"/ic_launcher*.webp "$dir"/ic_launcher*.png
-                case "$dir" in
-                  *mdpi) size=48 ;;
-                  *hdpi) size=72 ;;
-                  *xhdpi) size=96 ;;
-                  *xxhdpi) size=144 ;;
-                  *xxxhdpi) size=192 ;;
-                  *) size=144 ;;
-                esac
-                convert /tmp/icon_clean.png -resize ${size}x${size}! "$dir/ic_launcher.png"
-                convert /tmp/icon_clean.png -resize ${size}x${size}! "$dir/ic_launcher_round.png"
-              fi
-            done
+          if [ -f "package.json" ]; then
+            npm install --legacy-peer-deps
+            npm run build || true
+            if [ -d "android" ]; then
+              npx cap sync android || true
+            fi
           fi
 
       - name: Configurar Firma Keystore Persistente
@@ -51,26 +43,24 @@ jobs:
           else
             keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-
-      - name: Configurar Versión Automática v2.0.X en Gradle
-        run: |
-          sed -i 's/versionCode = [0-9]*/versionCode = ${{ github.run_number }}/g' app/build.gradle*
-          sed -i 's/versionName = "[^"]*"/versionName = "2.0.${{ github.run_number }}"/g' app/build.gradle*
-          sed -i 's/versionCode [0-9]*/versionCode ${{ github.run_number }}/g' app/build.gradle*
-          sed -i 's/versionName "[^"]*"/versionName "2.0.${{ github.run_number }}"/g' app/build.gradle*
-
-      - name: Dar permisos a Gradle
-        run: chmod +x ./gradlew
+          if [ -d "android/app" ]; then
+            cp debug.keystore android/app/debug.keystore
+          fi
 
       - name: Compilar APK con Token Auto-Fix
         env:
           GITHUB_AUTO_FIX_TOKEN: ${{ secrets.AUTO_FIX_TOKEN }}
           GITHUB_REPO_SLUG: ${{ github.repository }}
-        run: ./gradlew assembleDebug
+        run: |
+          GRADLEW_PATH=$(find . -maxdepth 2 -name "gradlew" | head -n 1)
+          GRADLE_DIR=$(dirname "$GRADLEW_PATH")
+          cd "$GRADLE_DIR"
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
 
       - name: Renombrar APK final para Release
         run: |
-          APK_PATH=$(find app/build/outputs/apk -name "*.apk" | head -n 1)
+          APK_PATH=$(find . -path "*/build/outputs/apk/*.apk" | head -n 1)
           cp "$APK_PATH" "LlamadaPorVoz-v2.0.${{ github.run_number }}.apk"
 
       - name: Publicar nueva versión (Release) con APK
