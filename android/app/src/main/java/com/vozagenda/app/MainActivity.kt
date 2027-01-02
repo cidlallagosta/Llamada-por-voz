@@ -1,6 +1,7 @@
 package com.vozagenda.app
 
 import android.Manifest
+import android.app.SearchManager
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
@@ -15,6 +16,7 @@ import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +34,7 @@ import android.telephony.TelephonyManager
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -45,6 +48,7 @@ import android.widget.ProgressBar
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -85,6 +89,8 @@ class ContactCardAdapter(
     private val items: List<PhoneContact>,
     private val onCallClick: (PhoneContact) -> Unit
 ) : BaseAdapter() {
+    var selectedPosition: Int = -1
+
     override fun getCount(): Int = items.size
     override fun getItem(position: Int): PhoneContact = items[position]
     override fun getItemId(position: Int): Long = position.toLong()
@@ -94,10 +100,16 @@ class ContactCardAdapter(
             .inflate(R.layout.item_contact_card, parent, false)
         val contact = items[position]
 
+        val cardRoot = view.findViewById<View>(R.id.contactCardRoot)
         val tvInitials = view.findViewById<TextView>(R.id.tvContactInitials)
         val tvName = view.findViewById<TextView>(R.id.tvContactName)
         val tvNumber = view.findViewById<TextView>(R.id.tvContactNumber)
         val btnCall = view.findViewById<ImageButton>(R.id.btnCardCall)
+
+        cardRoot.setBackgroundResource(
+            if (position == selectedPosition) R.drawable.bg_contact_card_selected
+            else R.drawable.bg_contact_card
+        )
 
         val parts = contact.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val initials = when {
@@ -181,9 +193,14 @@ class MainActivity : AppCompatActivity() {
     private var isListening = false
     private var hasAutoStarted = false
     private var pendingVoiceTrigger = false
+    private var pendingVoiceQuery: String? = null
+    private var isDisambiguatingVoice = false
+    private var selectedContactIndex = -1
+    private var activeToneGenerator: ToneGenerator? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingCallRunnable: Runnable? = null
+    private var pendingVoiceRunnable: Runnable? = null
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
@@ -249,8 +266,17 @@ class MainActivity : AppCompatActivity() {
 
         if (contactsOk) {
             loadContacts {
-                if (audioOk && (pendingVoiceTrigger || !hasAutoStarted)) {
+                val query = pendingVoiceQuery
+                if (!query.isNullOrBlank()) {
+                    pendingVoiceQuery = null
                     pendingVoiceTrigger = false
+                    hasAutoStarted = true
+                    handleSpokenName(query)
+                } else if (audioOk && pendingVoiceTrigger) {
+                    pendingVoiceTrigger = false
+                    hasAutoStarted = true
+                    scheduleAutoVoiceListen(VOICE_AUTO_START_DELAY_MS, withBeep = true)
+                } else if (audioOk && !hasAutoStarted) {
                     hasAutoStarted = true
                     if (SpeechRecognizer.isRecognitionAvailable(this)) {
                         startVoiceRecognition()
@@ -259,11 +285,14 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             tvStatus.text = "Permiso de contactos necesario para leer tus agendas."
-            if (audioOk && pendingVoiceTrigger) {
+            val query = pendingVoiceQuery
+            if (!query.isNullOrBlank()) {
+                pendingVoiceQuery = null
                 pendingVoiceTrigger = false
-                if (SpeechRecognizer.isRecognitionAvailable(this)) {
-                    startVoiceRecognition()
-                }
+                handleSpokenName(query)
+            } else if (audioOk && pendingVoiceTrigger) {
+                pendingVoiceTrigger = false
+                scheduleAutoVoiceListen(VOICE_AUTO_START_DELAY_MS, withBeep = true)
             }
         }
     }
@@ -291,7 +320,26 @@ class MainActivity : AppCompatActivity() {
             preservedTranscript = ""
         )
 
-        if (isVoiceCommandIntent(intent)) {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (pendingCallRunnable != null || pendingVoiceRunnable != null) {
+                    cancelPendingCall()
+                    tvStatus.text = "Llamada cancelada. Pulsa HABLAR."
+                } else if (isDisambiguatingVoice) {
+                    clearVoiceDisambiguation()
+                    tvStatus.text = buildReadyStatusText()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
+
+        val initialVoiceQuery = extractVoiceQuery(intent)
+        if (!initialVoiceQuery.isNullOrBlank()) {
+            pendingVoiceQuery = initialVoiceQuery
+        } else if (isVoiceCommandIntent(intent)) {
             pendingVoiceTrigger = true
         }
 
@@ -404,6 +452,7 @@ class MainActivity : AppCompatActivity() {
         adapter = ContactCardAdapter(this, visibleContacts) { contact ->
             confirmAndPlaceCall(contact, speakConfirmation = false)
         }
+        adapter.selectedPosition = selectedContactIndex
         lvContacts.adapter = adapter
 
         if (preservedSearch.isNotEmpty()) {
@@ -425,12 +474,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnOpenContacts.setOnClickListener {
+            clearVoiceDisambiguation()
             showingContactsMode = true
             filterList(etSearch.text?.toString().orEmpty())
             updateRightPanelVisibility()
         }
 
         btnBackToKeypad.setOnClickListener {
+            clearVoiceDisambiguation()
             showingContactsMode = false
             etSearch.setText("")
             updateRightPanelVisibility()
@@ -463,6 +514,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnClearSearch.setOnClickListener {
+            clearVoiceDisambiguation()
             etSearch.setText("")
             showingContactsMode = false
             updateRightPanelVisibility()
@@ -503,25 +555,172 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // Steering wheel physical voice button (SWC) pressed while app is already open
+        handleIncomingVoiceIntent(intent)
+    }
+
+    private fun handleIncomingVoiceIntent(intent: Intent?) {
+        val query = extractVoiceQuery(intent)
+        if (!query.isNullOrBlank()) {
+            cancelPendingCall()
+            if (allContacts.isEmpty() && hasPermission(Manifest.permission.READ_CONTACTS)) {
+                pendingVoiceQuery = query
+                loadContacts {
+                    val q = pendingVoiceQuery
+                    pendingVoiceQuery = null
+                    if (!q.isNullOrBlank()) {
+                        handleSpokenName(q)
+                    }
+                }
+            } else {
+                handleSpokenName(query)
+            }
+            return
+        }
+
+        // Steering wheel physical voice button (Fiat Panda CAN-Bus) pressed while app is already open
         if (isVoiceCommandIntent(intent)) {
             cancelPendingCall()
             if (allContacts.isEmpty() && hasPermission(Manifest.permission.READ_CONTACTS)) {
                 pendingVoiceTrigger = true
                 loadContacts {
                     pendingVoiceTrigger = false
-                    startVoiceRecognition()
+                    scheduleAutoVoiceListen(VOICE_AUTO_START_DELAY_MS, withBeep = true)
                 }
             } else {
-                startVoiceRecognition()
+                scheduleAutoVoiceListen(VOICE_AUTO_START_DELAY_MS, withBeep = true)
             }
         }
     }
 
     private fun isVoiceCommandIntent(intent: Intent?): Boolean {
-        val action = intent?.action ?: return false
+        if (intent == null) return false
+        if (intent.getBooleanExtra(EXTRA_FROM_STEERING_WHEEL, false)) return true
+        val action = intent.action ?: return false
         return action == Intent.ACTION_VOICE_COMMAND ||
-            action == "android.speech.action.WEB_SEARCH"
+            action == Intent.ACTION_ASSIST ||
+            action == "android.speech.action.WEB_SEARCH" ||
+            action == ACTION_MEDIA_PLAY_FROM_SEARCH ||
+            action == Intent.ACTION_SEARCH_LONG_PRESS
+    }
+
+    private fun extractVoiceQuery(intent: Intent?): String? {
+        if (intent == null) return null
+        val candidates = listOf(
+            intent.getStringExtra(SearchManager.QUERY),
+            intent.getStringExtra(Intent.EXTRA_TEXT),
+            intent.getStringExtra("query")
+        )
+        return candidates.firstOrNull { !it.isNullOrBlank() }?.trim()
+    }
+
+    private fun playStartListeningBeep() {
+        try {
+            releaseToneGenerator()
+            val tg = ToneGenerator(AudioManager.STREAM_MUSIC, 75)
+            activeToneGenerator = tg
+            tg.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+            mainHandler.postDelayed({
+                if (activeToneGenerator === tg) {
+                    releaseToneGenerator()
+                }
+            }, 220L)
+        } catch (_: Exception) {
+            // Ignore audio tone failures on restricted vendor audio HALs
+        }
+    }
+
+    private fun releaseToneGenerator() {
+        try {
+            activeToneGenerator?.release()
+        } catch (_: Exception) {}
+        activeToneGenerator = null
+    }
+
+    private fun cancelPendingVoiceListen() {
+        pendingVoiceRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingVoiceRunnable = null
+    }
+
+    private fun scheduleAutoVoiceListen(delayMs: Long, withBeep: Boolean) {
+        cancelPendingVoiceListen()
+        tvStatus.text = "Activando micrófono del volante..."
+        val runnable = Runnable {
+            pendingVoiceRunnable = null
+            if (isFinishing || isDestroyed) return@Runnable
+            if (withBeep) {
+                playStartListeningBeep()
+            }
+            startVoiceRecognition()
+        }
+        pendingVoiceRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun clearVoiceDisambiguation() {
+        isDisambiguatingVoice = false
+        selectedContactIndex = -1
+        if (::adapter.isInitialized) {
+            adapter.selectedPosition = -1
+            adapter.notifyDataSetChanged()
+        }
+    }
+
+    private fun moveContactSelection(delta: Int) {
+        if (!isDisambiguatingVoice || visibleContacts.isEmpty()) return
+        val size = visibleContacts.size
+        val baseIndex = if (selectedContactIndex in 0 until size) selectedContactIndex else 0
+        val nextIndex = (baseIndex + delta + size) % size
+        selectedContactIndex = nextIndex
+        adapter.selectedPosition = nextIndex
+        adapter.notifyDataSetChanged()
+        lvContacts.smoothScrollToPosition(nextIndex)
+        val chosen = visibleContacts[nextIndex]
+        tvStatus.text = "Flechas volante y OK (${nextIndex + 1}/$size): ${chosen.name}"
+        speakConfirmation(chosen.name)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOICE_ASSIST,
+                KeyEvent.KEYCODE_HEADSETHOOK -> {
+                    cancelPendingCall()
+                    scheduleAutoVoiceListen(VOICE_AUTO_START_DELAY_MS, withBeep = true)
+                    return true
+                }
+                KeyEvent.KEYCODE_ENDCALL -> {
+                    if (pendingCallRunnable != null || pendingVoiceRunnable != null || isListening || isDisambiguatingVoice) {
+                        cancelPendingCall()
+                        stopVoiceRecognition()
+                        tvStatus.text = "Llamada cancelada. Pulsa HABLAR."
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_MEDIA_NEXT,
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (isDisambiguatingVoice && visibleContacts.isNotEmpty()) {
+                        moveContactSelection(1)
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    if (isDisambiguatingVoice && visibleContacts.isNotEmpty()) {
+                        moveContactSelection(-1)
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER -> {
+                    if (isDisambiguatingVoice && selectedContactIndex in visibleContacts.indices) {
+                        confirmAndPlaceCall(visibleContacts[selectedContactIndex], speakConfirmation = true)
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun getDisplayMode(): String {
@@ -735,8 +934,17 @@ class MainActivity : AppCompatActivity() {
 
         if (needed.isEmpty()) {
             loadContacts {
-                if (pendingVoiceTrigger || !hasAutoStarted) {
+                val query = pendingVoiceQuery
+                if (!query.isNullOrBlank()) {
+                    pendingVoiceQuery = null
                     pendingVoiceTrigger = false
+                    hasAutoStarted = true
+                    handleSpokenName(query)
+                } else if (pendingVoiceTrigger) {
+                    pendingVoiceTrigger = false
+                    hasAutoStarted = true
+                    scheduleAutoVoiceListen(VOICE_AUTO_START_DELAY_MS, withBeep = true)
+                } else if (!hasAutoStarted) {
                     hasAutoStarted = true
                     if (SpeechRecognizer.isRecognitionAvailable(this)) {
                         startVoiceRecognition()
@@ -919,6 +1127,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSpokenName(rawSpoken: String) {
         if (rawSpoken.isBlank()) return
+        clearVoiceDisambiguation()
         tvTranscript.text = "«$rawSpoken»"
 
         val query = stripSpanishCommandPrefix(normalizeText(rawSpoken))
@@ -963,11 +1172,19 @@ class MainActivity : AppCompatActivity() {
         } else {
             visibleContacts.clear()
             visibleContacts.addAll(ranked.take(8).map { it.first })
+            isDisambiguatingVoice = true
+            selectedContactIndex = 0
+            adapter.selectedPosition = 0
             adapter.notifyDataSetChanged()
+            lvContacts.setSelection(0)
             showingContactsMode = true
             updateRightPanelVisibility()
-            tvStatus.text = "Varios contactos coinciden. Pulsa uno."
-            speakConfirmation("He encontrado varios contactos. Elige en pantalla.")
+
+            val spokenOptions = visibleContacts.take(4)
+                .mapIndexed { index, contact -> "${index + 1}, ${contact.name}" }
+                .joinToString(". ")
+            tvStatus.text = "Flechas volante y OK (1/${visibleContacts.size}): ${visibleContacts[0].name}"
+            speakConfirmation("He encontrado ${visibleContacts.size} contactos: $spokenOptions. Usa las flechas del volante y pulsa OK.")
         }
     }
 
@@ -990,10 +1207,12 @@ class MainActivity : AppCompatActivity() {
             placeCallViaCarBluetoothMcu(contact)
         }
         pendingCallRunnable = runnable
-        mainHandler.postDelayed(runnable, 2200L)
+        mainHandler.postDelayed(runnable, AUTO_CALL_CONFIRM_DELAY_MS)
     }
 
     private fun cancelPendingCall() {
+        cancelPendingVoiceListen()
+        clearVoiceDisambiguation()
         pendingCallRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingCallRunnable = null
         if (::btnCancelCall.isInitialized) {
@@ -1364,9 +1583,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun stripSpanishCommandPrefix(text: String): String {
         val prefixes = listOf(
-            "por favor llama a ", "llama a ", "llamar a ",
+            "por favor llama a ", "por favor llamar a ",
+            "llama al numero ", "llamar al numero ",
+            "llama a ", "llamar a ",
             "marca a ", "marcar a ", "llama al ", "llamar al ",
-            "marca al ", "marcar al ", "telefono de ", "llama ", "llamar "
+            "marca al ", "marcar al ", "marca ", "marcar ",
+            "busca a ", "buscar a ", "busca ", "buscar ",
+            "telefono de ", "llama ", "llamar "
         )
         for (p in prefixes) {
             if (text.startsWith(p)) return text.removePrefix(p).trim()
@@ -1835,6 +2058,7 @@ class MainActivity : AppCompatActivity() {
         val swAutoUpdates = view.findViewById<SwitchCompat>(R.id.swAutoUpdates)
         val btnCheckNow = view.findViewById<Button>(R.id.btnCheckUpdatesNow)
         val rgDisplayMode = view.findViewById<RadioGroup>(R.id.rgDisplayMode)
+        val btnSetVoiceAssistant = view.findViewById<Button>(R.id.btnSetVoiceAssistant)
         val swCollectErrors = view.findViewById<SwitchCompat>(R.id.swCollectErrors)
         val btnReportIssue = view.findViewById<Button>(R.id.btnReportIssue)
 
@@ -1862,6 +2086,11 @@ class MainActivity : AppCompatActivity() {
         btnCheckNow.setOnClickListener {
             dialog.dismiss()
             checkGithubReleasesUpdate(silentIfUpToDate = false)
+        }
+
+        btnSetVoiceAssistant.setOnClickListener {
+            dialog.dismiss()
+            openVoiceAssistantSettings()
         }
 
         rgDisplayMode.setOnCheckedChangeListener { _, checkedId ->
@@ -1894,6 +2123,32 @@ class MainActivity : AppCompatActivity() {
         }
         activeSettingsDialog = dialog
         dialog.show()
+    }
+
+    private fun openVoiceAssistantSettings() {
+        val candidates = listOf(
+            Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                Toast.makeText(
+                    this,
+                    "Selecciona 'Llamada por voz' como app de asistencia / entrada de voz.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            } catch (_: Exception) {
+                // Try next settings screen on vendor SC9863A ROMs
+            }
+        }
+        Toast.makeText(
+            this,
+            "Abre Ajustes > Aplicaciones predeterminadas > Asistencia digital.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun showFeedbackDialog() {
@@ -1983,6 +2238,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         cancelPendingCall()
+        releaseToneGenerator()
         releaseVoiceAndAudioFocus()
         try {
             unregisterReceiver(accScreenReceiver)
@@ -1993,6 +2249,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val EXTRA_FROM_STEERING_WHEEL = "extra_from_steering_wheel"
+        private const val ACTION_MEDIA_PLAY_FROM_SEARCH = "android.media.action.MEDIA_PLAY_FROM_SEARCH"
+        private const val VOICE_AUTO_START_DELAY_MS = 300L
+        private const val AUTO_CALL_CONFIRM_DELAY_MS = 1500L
         private const val GITHUB_REPO = "cidlallagosta/Llamada-por-voz"
         private const val PREFS_NAME = "llamada_por_voz_prefs"
         private const val KEY_AUTO_UPDATES = "auto_updates"

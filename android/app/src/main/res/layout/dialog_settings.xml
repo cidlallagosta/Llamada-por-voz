@@ -113,6 +113,41 @@
             android:layout_marginVertical="16dp"
             android:background="@color/card_border" />
 
+        <!-- Sección Mandos del volante (Fiat Panda CAN-Bus) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Mandos del volante (CAN-Bus)"
+            android:textColor="@color/auto_orange"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Usa las flechas del volante y OK para elegir contacto cuando haya varios resultados."
+            android:textColor="@color/slate_600"
+            android:textSize="13sp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnSetVoiceAssistant"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_mode_pill_active"
+            android:text="Fijar como App de Voz del Volante"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="16dp"
+            android:background="@color/card_border" />
+
         <!-- Sección Diagnóstico -->
         <TextView
             android:layout_width="match_parent"

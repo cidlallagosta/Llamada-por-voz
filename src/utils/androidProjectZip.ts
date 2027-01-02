@@ -19,6 +19,7 @@ import keypadKeyXml from '../../android/app/src/main/res/drawable/bg_keypad_key.
 import callActionXml from '../../android/app/src/main/res/drawable/bg_call_action.xml?raw';
 import deleteActionXml from '../../android/app/src/main/res/drawable/bg_delete_action.xml?raw';
 import contactCardBgXml from '../../android/app/src/main/res/drawable/bg_contact_card.xml?raw';
+import contactCardSelectedBgXml from '../../android/app/src/main/res/drawable/bg_contact_card_selected.xml?raw';
 import icMicLargeXml from '../../android/app/src/main/res/drawable/ic_mic_large.xml?raw';
 import icBluetoothXml from '../../android/app/src/main/res/drawable/ic_bluetooth.xml?raw';
 import icThemeXml from '../../android/app/src/main/res/drawable/ic_theme.xml?raw';
@@ -30,12 +31,14 @@ import icPhoneCallXml from '../../android/app/src/main/res/drawable/ic_phone_cal
 import icBackspaceXml from '../../android/app/src/main/res/drawable/ic_backspace.xml?raw';
 import otaBubbleBgXml from '../../android/app/src/main/res/drawable/bg_ota_bubble.xml?raw';
 import filePathsXml from '../../android/app/src/main/res/xml/file_paths.xml?raw';
+import voiceInteractionServiceXml from '../../android/app/src/main/res/xml/voice_interaction_service.xml?raw';
 import activityMainXml from '../../android/app/src/main/res/layout/activity_main.xml?raw';
 import activityMainLandXml from '../../android/app/src/main/res/layout-land/activity_main.xml?raw';
 import itemContactCardXml from '../../android/app/src/main/res/layout/item_contact_card.xml?raw';
 import viewOtaBubbleXml from '../../android/app/src/main/res/layout/view_ota_bubble.xml?raw';
 import dialogSettingsXml from '../../android/app/src/main/res/layout/dialog_settings.xml?raw';
 import mainActivityKt from '../../android/app/src/main/java/com/vozagenda/app/MainActivity.kt?raw';
+import voiceAssistServicesKt from '../../android/app/src/main/java/com/vozagenda/app/VoiceAssistServices.kt?raw';
 
 interface ZipEntryInput {
   path: string;
@@ -160,6 +163,7 @@ export async function downloadAndroidProjectZip(): Promise<void> {
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_call_action.xml', content: callActionXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_delete_action.xml', content: deleteActionXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_contact_card.xml', content: contactCardBgXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_contact_card_selected.xml', content: contactCardSelectedBgXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_mic_large.xml', content: icMicLargeXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_bluetooth.xml', content: icBluetoothXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_theme.xml', content: icThemeXml },
@@ -171,12 +175,14 @@ export async function downloadAndroidProjectZip(): Promise<void> {
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/ic_backspace.xml', content: icBackspaceXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/drawable/bg_ota_bubble.xml', content: otaBubbleBgXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/xml/file_paths.xml', content: filePathsXml },
+    { path: 'LlamadaPorVoz-Android/app/src/main/res/xml/voice_interaction_service.xml', content: voiceInteractionServiceXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/activity_main.xml', content: activityMainXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout-land/activity_main.xml', content: activityMainLandXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/item_contact_card.xml', content: itemContactCardXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/view_ota_bubble.xml', content: viewOtaBubbleXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/res/layout/dialog_settings.xml', content: dialogSettingsXml },
     { path: 'LlamadaPorVoz-Android/app/src/main/java/com/vozagenda/app/MainActivity.kt', content: mainActivityKt },
+    { path: 'LlamadaPorVoz-Android/app/src/main/java/com/vozagenda/app/VoiceAssistServices.kt', content: voiceAssistServicesKt },
   ];
 
   try {
